@@ -392,3 +392,45 @@ def test_the_real_sender_still_sends_a_clear_url(monkeypatch):
     monkeypatch.setattr(requests, "request", lambda method, url, **kw: seen.append(url) or R())
     got = access._send("GET", "https://app.41xlab.test/api/notes/2", {}, None)
     assert got.status == 200 and seen == ["https://app.41xlab.test/api/notes/2"]
+
+
+# --- v0.7.6: practice labs on this machine may be http:// -----------------------
+
+LAB_CASE = CASE_TOML.replace('base     = "https://app.41xlab.test"', 'base     = "http://crapi.gym.localhost:8888"')
+
+
+def resolves_to(monkeypatch, *addrs):
+    def fake(host, port, *a, **kw):
+        if not addrs:
+            raise OSError("no such host")
+        return [(None, None, None, "", (a, 0)) for a in addrs]
+    monkeypatch.setattr(case_mod, "GETADDRINFO", fake)
+
+
+def test_a_localhost_lab_may_be_http(tmp_path, monkeypatch):
+    resolves_to(monkeypatch, "127.0.0.1", "::1")
+    c = case_mod.load(write(tmp_path, LAB_CASE))
+    assert c.host == "crapi.gym.localhost"
+    assert c.resource_url == "http://crapi.gym.localhost:8888/api/notes/2"
+    assert c.login_url == "http://crapi.gym.localhost:8888/api/login"
+
+
+@pytest.mark.parametrize("base, addrs, why", [
+    ("http://app.41xlab.test", ("127.0.0.1",), "isn't a .localhost name"),          # a real name, even pointed home
+    ("http://crapi.gym.localhost:8888", ("93.184.216.34",), "doesn't resolve only to this machine"),
+    ("http://crapi.gym.localhost:8888", ("127.0.0.1", "93.184.216.34"), "doesn't resolve only to this machine"),
+    ("http://crapi.gym.localhost:8888", (), "doesn't resolve"),
+    ("http://127.0.0.1:3000", ("127.0.0.1",), "isn't a .localhost name"),           # scope rules need a name
+])
+def test_http_anywhere_else_is_still_refused(tmp_path, monkeypatch, base, addrs, why):
+    resolves_to(monkeypatch, *addrs)
+    bad = CASE_TOML.replace('base     = "https://app.41xlab.test"', f'base     = "{base}"')
+    with pytest.raises(case_mod.CaseError, match=why):
+        case_mod.load(write(tmp_path, bad))
+
+
+def test_https_never_asks_where_a_name_resolves(tmp_path, monkeypatch):
+    def boom(*a, **kw):
+        raise AssertionError("an https base was resolved")
+    monkeypatch.setattr(case_mod, "GETADDRINFO", boom)
+    assert case_mod.load(write(tmp_path, CASE_TOML)).base == "https://app.41xlab.test"

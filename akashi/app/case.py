@@ -38,13 +38,22 @@ How the login keeps you signed in is set by `login.session` (v0.5.0):
            `Cookie: ...` on every later request, the way a browser does.
            This is how most web apps (not just JSON APIs) keep a session.
 
-`base` fixes the host; `resource` is one path under it. Both accounts must
+`base` fixes the host; `resource` is one path under it. It must be https://,
+with one exception (v0.7.6): a practice lab on this machine, such as crAPI or
+Juice Shop running in Docker, may be http:// when its name ends in
+.localhost (reserved for "this machine" by RFC 6761) AND every address it
+resolves to is a loopback address. Both are checked when the case loads, so
+a password never crosses a network unencrypted. Both accounts must
 appear in the creds file (creds.py), which is separate so secrets never live
 in the case file.
 """
 
+import ipaddress
+import socket
 import tomllib
 from dataclasses import dataclass
+
+GETADDRINFO = socket.getaddrinfo   # swapped out in tests
 
 TYPES = ("access_between_accounts", "privileged_function")
 # The TOML key that names the baseline (allowed) account, per type. It loads
@@ -102,6 +111,24 @@ def _str(data: dict, key: str) -> str:
     return v.strip()
 
 
+def _loopback_problem(host: str) -> str | None:
+    """Why an http:// base on this host isn't allowed, or None when it's a
+    practice lab on this machine: a .localhost name whose every address is
+    loopback. The name alone isn't trusted (a hosts file can point it
+    anywhere), and an address alone isn't enough (scope rules name hosts)."""
+    if not (host == "localhost" or host.endswith(".localhost")):
+        return f"{host} isn't a .localhost name"
+    try:
+        addrs = {info[4][0] for info in GETADDRINFO(host, None)}
+    except OSError:
+        return f"{host} doesn't resolve"
+    try:
+        loopback = bool(addrs) and all(ipaddress.ip_address(a.split("%")[0]).is_loopback for a in addrs)
+    except ValueError:
+        loopback = False
+    return None if loopback else f"{host} doesn't resolve only to this machine"
+
+
 def _check_base(base: str) -> tuple[str, str]:
     """(base, host). HTTPS only, a host, and no path/query/fragment, so the
     only path Akashi ever requests is the resource (and the login path).
@@ -114,7 +141,7 @@ def _check_base(base: str) -> tuple[str, str]:
     from urllib.parse import urlsplit
     from monomi.scope import named_host, request_host
     u = urlsplit(base)
-    if u.scheme != "https":
+    if u.scheme not in ("https", "http"):
         raise CaseError(f"'base' must start with https:// (got {base!r})")
     if not u.hostname:
         raise CaseError(f"'base' has no host (got {base!r})")
@@ -123,10 +150,15 @@ def _check_base(base: str) -> tuple[str, str]:
                         "(the path goes in 'resource')")
     if "@" in u.netloc or "\\" in base:
         raise CaseError(f"'base' must be just https:// and a host, with no '@' or backslash (got {base!r})")
-    real = request_host(f"https://{u.netloc}/")
+    real = request_host(f"{u.scheme}://{u.netloc}/")
     if real is None or real != named_host(base):
         raise CaseError(f"'base' doesn't name one clear host to connect to (got {base!r})")
-    return f"https://{u.netloc}", real
+    if u.scheme == "http":
+        problem = _loopback_problem(real)
+        if problem:
+            raise CaseError(f"'base' must start with https:// (http:// only for a practice lab on this "
+                            f"machine, a .localhost name: {problem}; got {base!r})")
+    return f"{u.scheme}://{u.netloc}", real
 
 
 def _check_path(value: str, key: str) -> str:
