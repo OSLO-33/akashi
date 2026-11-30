@@ -31,6 +31,10 @@ reach an admin-only endpoint that the `privileged` account can?
     login    = { path = "/api/login", user_field = "username",
                  password_field = "password", token_field = "token" }
 
+`login.token_field` may be a dotted path (v0.8.0): "authentication.token"
+reads the token one level down, as Juice Shop answers {"authentication":
+{"token": ...}}.
+
 How the login keeps you signed in is set by `login.session` (v0.5.0):
   "token"  (default) the login returns a token in its JSON body
            (`token_field`), sent back as `Authorization: Bearer <token>`.

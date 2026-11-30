@@ -26,6 +26,14 @@ Then:
       reached another account's resource.
   actor gets 401 / 403 / 404                        -> RULED_OUT: access control
       is doing its job.
+  actor gets another 4xx (not 408 / 429), with an answer that differs from
+      the owner's and doesn't name the owner        -> RULED_OUT too, the status
+      named (v0.8.0: Juice Shop refuses another user's address with 400)
+  the no-login request gets 200 and its answer names the owner's login, an
+      email address                                 -> CONFIRMED: anyone can
+      read the owner's data with no login at all (v0.8.0, reason "no_login").
+      Only an email counts: a username often appears on public pages by
+      design, an account's email shouldn't.
   anything else (a login failed, an unexpected status, the owner baseline
       wasn't 200, the resource was public)          -> INCONCLUSIVE, the safe
       default, with the reason.
@@ -60,6 +68,28 @@ BODY_BYTES = 4096     # how much of each body we hash
 PACE = 1.0            # seconds between requests (1 req/sec)
 # The actor being refused the resource looks like one of these.
 REFUSING_STATUS = {401, 403, 404}
+NOT_A_REFUSAL = {408, 429}   # a timeout or a rate limit says nothing about access (v0.8.0)
+NO_LOGIN = "no_login"        # reason code: the owner's data is served with no login (v0.8.0)
+
+
+def _dig(data, dotted: str):
+    """data["a"]["b"] for "a.b" (a login token nested in the answer, v0.8.0);
+    None when any step is missing."""
+    for key in dotted.split("."):
+        if not isinstance(data, dict):
+            return None
+        data = data.get(key)
+    return data
+
+
+def _names(body: str, login: str) -> bool:
+    """Does this answer contain the account's login? Case-insensitive, whole
+    value (not inside a longer name)."""
+    return bool(login) and re.search(rf"(?<![\w.+-]){re.escape(login)}(?![\w-])(?!\.\w)", body or "", re.I) is not None
+
+
+def _is_email(login: str) -> bool:
+    return re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", login or "") is not None
 
 
 @dataclass
@@ -140,7 +170,7 @@ class Session:
         if self.case.login.session == "cookie":
             return ({"Cookie": got.cookie} if got.cookie else None), got.status
         try:
-            token = json.loads(got.body).get(self.case.login.token_field)
+            token = _dig(json.loads(got.body), self.case.login.token_field)   # "a.b" reads one level down
         except ValueError:
             token = None
         return ({"Authorization": f"Bearer {token}"} if isinstance(token, str) and token
@@ -202,9 +232,20 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
                              "without a baseline there is nothing to prove", ev, now)
     owner_fp = _fingerprint(owner_resp.body)
 
-    # 3. Is it simply public? If so, it's not an access-control flaw.
+    # 3. Is it simply public? If so, it's not an access-control flaw, unless
+    # the answer holds the owner's own email: then anyone can read their data.
     anon = get(None)
     ev.append(f"no login GET {case.resource}: {anon.status or anon.error}")
+    if anon.status == 200 and _is_email(case.owner) and _names(anon.body, case.owner):
+        ev.append(f"the answer with no login names {case.owner}, the owner's own login; "
+                  "no copy of the data is kept")
+        return Verdict(item["id"], "access_between_accounts", CONFIRMED,
+                       f"anyone, with no login, can read {case.owner}'s data at {case.resource} — "
+                       "missing authentication", ev, now,
+                       fix=[f"require a login on {case.resource}, server-side",
+                            "then check that the logged-in user owns (or is allowed) the requested object",
+                            "check every endpoint that returns a user's data for the same missing login check"],
+                       owner="app / backend developer", reason=NO_LOGIN)
     if anon.status == 200 and _fingerprint(anon.body) == owner_fp:
         return _inconclusive(item, f"the resource is served to anyone with no login, so this is "
                              "a public resource, not broken access control", ev, now)
@@ -235,6 +276,12 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
         return Verdict(item["id"], "access_between_accounts", RULED_OUT,
                        f"{case.actor} is refused {case.resource} (status {actor_resp.status}); "
                        "access control is enforced", ev, now)
+    if (actor_resp.status and 400 <= actor_resp.status < 500 and actor_resp.status not in NOT_A_REFUSAL
+            and _fingerprint(actor_resp.body) != owner_fp and not _names(actor_resp.body, case.owner)):
+        ev.append(f"the actor's answer differs from the owner's and doesn't name {case.owner}")
+        return Verdict(item["id"], "access_between_accounts", RULED_OUT,
+                       f"{case.actor} is refused {case.resource} (status {actor_resp.status}, an error "
+                       "without the owner's data); access control is enforced", ev, now)
     return _inconclusive(item, f"{case.actor} got an unexpected result "
                          f"(status {actor_resp.status or actor_resp.error}); can't say either way",
                          ev, now)

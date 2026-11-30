@@ -434,3 +434,92 @@ def test_https_never_asks_where_a_name_resolves(tmp_path, monkeypatch):
         raise AssertionError("an https base was resolved")
     monkeypatch.setattr(case_mod, "GETADDRINFO", boom)
     assert case_mod.load(write(tmp_path, CASE_TOML)).base == "https://app.41xlab.test"
+
+
+# --- v0.8.0: the three gaps the gym's baseline found -----------------------------
+
+def email_item(token_field="token"):
+    c = case_mod.Case("access_between_accounts", "https://app.41xlab.test", "app.41xlab.test",
+                      "/api/cars/7/history", "gym-a@example.com", "gym-b@example.com",
+                      case_mod.Login("/api/login", token_field=token_field))
+    return {"id": "A1", "targets": {"case": c, "passwords": {"gym-a@example.com": "a", "gym-b@example.com": "b"}}}
+
+
+def run_email(responses, token_field="token"):
+    send, calls = sender(list(responses))
+    v = access.prove(email_item(token_field), scope=Scope(), send=send, sleep=lambda s: None)
+    return v, calls
+
+
+HISTORY = '{"service_requests": [{"vehicle": {"owner": {"email": "gym-a@example.com"}}}]}'
+
+
+def test_a_nested_login_token_is_read(tmp_path):
+    # Juice Shop answers {"authentication": {"token": ...}}
+    v, calls = run_email([F(200, '{"authentication": {"token": "OWN", "bid": 6}}'), F(200, SECRET), F(401, ""),
+                          F(200, '{"authentication": {"token": "ACT"}}'), F(200, SECRET)],
+                         token_field="authentication.token")
+    assert v.status == CONFIRMED
+    assert calls[1]["auth"] == "Bearer OWN" and calls[4]["auth"] == "Bearer ACT"
+
+
+def test_without_the_dotted_path_a_nested_token_is_not_found():
+    # the baseline gap: "could not log in as the owner (status 200)"
+    v, _ = run_email([F(200, '{"authentication": {"token": "OWN"}}')])
+    assert v.status == INCONCLUSIVE and "could not log in as the owner" in v.headline
+
+
+def test_a_dotted_token_field_loads_from_a_case_file(tmp_path):
+    good = CASE_TOML.replace('login    = { path = "/api/login" }',
+                             'login    = { path = "/rest/user/login", token_field = "authentication.token" }')
+    assert case_mod.load(write(tmp_path, good)).login.token_field == "authentication.token"
+
+
+def test_the_owners_email_served_with_no_login_is_confirmed():
+    # crAPI's service requests: no login check, and the answer names the car's owner
+    v, calls = run_email([F(200, '{"token": "OWN"}'), F(200, HISTORY), F(200, HISTORY)])
+    assert v.status == CONFIRMED and v.reason == access.NO_LOGIN
+    assert v.headline.startswith("anyone, with no login, can read gym-a@example.com's data")
+    assert "missing authentication" in v.headline and len(calls) == 3      # stops there: B isn't needed
+    assert "gym-a@example.com" not in json.dumps([e for e in v.evidence if "service_requests" in e])
+
+
+def test_a_public_page_without_the_owners_email_stays_public():
+    page = '{"title": "Our mechanics", "owner": "workshop"}'
+    v, _ = run_email([F(200, '{"token": "OWN"}'), F(200, page), F(200, page)])
+    assert v.status == INCONCLUSIVE and "public resource" in v.headline
+
+
+def test_a_username_on_a_public_page_is_never_called_a_leak():
+    # only an email counts: "bob" is the owner's login in item(), and it's in SECRET
+    v, _ = run([F(200, '{"token": "OWN"}'), F(200, SECRET), F(200, SECRET)])
+    assert v.status == INCONCLUSIVE and "public resource" in v.headline
+
+
+@pytest.mark.parametrize("body, found", [
+    ('{"email": "gym-a@example.com"}', True), ("Contact GYM-A@Example.com.", True),
+    ('{"email": "gym-a@example.com.evil.test"}', False), ('{"email": "xgym-a@example.com"}', False),
+    ('{"email": "gym-a@example.co"}', False)])
+def test_the_owners_email_is_matched_whole(body, found):
+    assert access._names(body, "gym-a@example.com") is found
+
+
+def test_another_4xx_without_the_owners_data_is_ruled_out():
+    # Juice Shop: another user's address -> 400 "Malicious activity detected."
+    v, _ = run_email([F(200, '{"token": "OWN"}'), F(200, '{"data": {"UserId": 1, "city": "x"}}'), F(401, ""),
+                      F(200, '{"token": "ACT"}'),
+                      F(400, '{"status": "error", "data": "Malicious activity detected."}')])
+    assert v.status == RULED_OUT and "status 400" in v.headline
+
+
+@pytest.mark.parametrize("status", [408, 429])
+def test_a_timeout_or_rate_limit_is_never_a_refusal(status):
+    v, _ = run_email([F(200, '{"token": "OWN"}'), F(200, SECRET), F(401, ""), F(200, '{"token": "ACT"}'),
+                      F(status, "slow down")])
+    assert v.status == INCONCLUSIVE
+
+
+def test_a_4xx_that_still_carries_the_owners_data_is_not_ruled_out():
+    v, _ = run_email([F(200, '{"token": "OWN"}'), F(200, HISTORY), F(401, ""), F(200, '{"token": "ACT"}'),
+                      F(400, '{"error": "bad", "debug": "gym-a@example.com"}')])
+    assert v.status == INCONCLUSIVE
