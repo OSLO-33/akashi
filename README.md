@@ -37,7 +37,7 @@ out not to exist. Akashi is built the other way around.
 - **A fix isn't done until it's re-checked.** `recheck` runs the same check
   again and records fixed, still open, or unclear.
 
-> Status: **v0.8.0.** The full **prove, fix, re-check** loop is built: `plan`
+> Status: **v0.9.0.** The full **prove, fix, re-check** loop is built: `plan`
 > (show what would be checked, send nothing), `verify` (run the checks after a
 > typed yes), and `recheck` (re-run a confirmed lead after you fix it, to prove
 > it's closed). The passive checks (the takeover re-check over DNS, the registry
@@ -143,6 +143,8 @@ out not to exist. Akashi is built the other way around.
 >
 > v0.7.6: app-logic checks can run against a practice lab on your own machine (crAPI, Juice Shop in Docker). A case's `base` must still be `https://`, except a name under `.localhost` (reserved for "this machine" by RFC 6761) whose every address is a loopback address: then `http://` is allowed. Both are checked when the case loads; any other `http://` base, including a real name pointed at 127.0.0.1 or a bare IP, is refused. Use names like `crapi.gym.localhost` so the scope file can name them.
 >
+> v0.9.0, from the gym's first false alarm (a crAPI forum post: every user reads every post, by design): an access case may name up to 3 `listed_in` paths, lists the app shows any account (a feed, a directory). When the actor can read the owner's object, Akashi GETs them as the actor first; if the app itself lists the object for the actor, under the object's **own** `id` or `uuid`, it's ruled out as shared by design (reason `shared_by_design`), not called a bug. A reference in another field never counts: crAPI's feed names each poster's vehicle as `author.vehicleid`, and that's a leak feeding a BOLA, not sharing. A numeric id counts only when the listed object also names the owner. The plan shows the extra GETs before any yes.
+
 > v0.8.0, from the first gym baseline (crAPI and Juice Shop; 2 of 4 known bugs proven, 0 false alarms): three gaps closed in the access check. (1) A login token nested in the answer is read: `token_field = "authentication.token"` (Juice Shop). (2) When the no-login request gets the owner's data, and that answer names the owner's login **email**, it's confirmed as missing authentication (reason `no_login`) instead of "public"; a username never counts, since usernames are often public by design, and a page without the owner's email stays "public". (3) Another account refused with any 4xx but 408/429, with an answer that differs from the owner's and doesn't name the owner, is ruled out with the status named (Juice Shop answers 400). The privileged-function check reads nested tokens too.
 
 ## What it proves

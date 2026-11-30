@@ -31,6 +31,18 @@ reach an admin-only endpoint that the `privileged` account can?
     login    = { path = "/api/login", user_field = "username",
                  password_field = "password", token_field = "token" }
 
+`listed_in` (v0.9.0, access_between_accounts only, optional): up to 3
+paths of lists the app shows to any signed-in account, such as a forum
+feed or a member directory:
+
+    listed_in = ["/api/posts/recent"]
+
+When the actor can read the owner's object, Akashi GETs these as the actor
+first. If the app itself lists that object for the actor (under the
+object's own "id" or "uuid", not a reference to it in some other field),
+it is shared by design and ruled out, not called a bug. GETs only, the
+same scope check and audit log as the resource.
+
 `login.token_field` may be a dotted path (v0.8.0): "authentication.token"
 reads the token one level down, as Juice Shop answers {"authentication":
 {"token": ...}}.
@@ -66,6 +78,7 @@ _BASELINE_KEY = {"access_between_accounts": "owner", "privileged_function": "pri
 # A resource is one path, not a pattern: no "*", no ".." , must start with "/".
 # This is part of the safety story, so it's checked, not assumed.
 _BAD_IN_PATH = ("*", "..", " ")
+MAX_LISTED = 3
 
 
 class CaseError(ValueError):
@@ -93,6 +106,7 @@ class Case:
     owner: str                # account that owns the resource
     actor: str                # account that should not reach it
     login: Login
+    listed_in: tuple = ()     # lists the app shows any account (v0.9.0)
 
     @property
     def resource_url(self) -> str:
@@ -207,4 +221,12 @@ def load(path: str) -> Case:
         token_field=login_raw.get("token_field", "token"),
         session=session,
     )
-    return Case(ctype, base, host, resource, owner, actor, login)
+    listed_raw = data.get("listed_in", [])
+    if not isinstance(listed_raw, list) or not all(isinstance(p, str) for p in listed_raw):
+        raise CaseError("'listed_in' must be a list of paths, e.g. listed_in = [\"/api/posts/recent\"]")
+    if listed_raw and ctype != "access_between_accounts":
+        raise CaseError("'listed_in' only applies to access_between_accounts")
+    if len(listed_raw) > MAX_LISTED:
+        raise CaseError(f"'listed_in' holds at most {MAX_LISTED} paths")
+    listed_in = tuple(_check_path(p.strip(), "listed_in") for p in listed_raw)
+    return Case(ctype, base, host, resource, owner, actor, login, listed_in)

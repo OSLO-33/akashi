@@ -70,6 +70,47 @@ PACE = 1.0            # seconds between requests (1 req/sec)
 REFUSING_STATUS = {401, 403, 404}
 NOT_A_REFUSAL = {408, 429}   # a timeout or a rate limit says nothing about access (v0.8.0)
 NO_LOGIN = "no_login"        # reason code: the owner's data is served with no login (v0.8.0)
+SHARED = "shared_by_design"  # reason code: the app itself lists the object for the actor (v0.9.0)
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
+_CODE = re.compile(r"[A-Za-z0-9_-]{8,}")
+
+
+def _looks_like_id(s: str) -> bool:
+    return bool(s) and (s.isdigit() or bool(_UUID.fullmatch(s)) or (
+        bool(_CODE.fullmatch(s)) and any(c.isdigit() for c in s) and any(c.isalpha() for c in s)))
+
+
+def _object_id(resource: str) -> str | None:
+    """The id the resource names: the last id-shaped query value or path
+    segment (/api/posts/AbC123xyz9, ?report_id=6)."""
+    from urllib.parse import parse_qsl, urlsplit
+    u = urlsplit(resource)
+    pieces = [s for s in u.path.split("/") if s] + [v for _, v in parse_qsl(u.query)]
+    found = [p for p in pieces if _looks_like_id(p)]
+    return found[-1] if found else None
+
+
+def _lists_object(body: str, oid: str, owner: str) -> bool:
+    """Does this list hold the object itself: a JSON object whose own "id"
+    or "uuid" (not authorid, vehicleid or any other reference) is the id?
+    A number repeats everywhere, so a numeric id must also come with the
+    owner named in that same object."""
+    import json
+    try:
+        data = json.loads(body)
+    except (ValueError, TypeError):
+        return False
+    stack = [data]
+    while stack:
+        v = stack.pop()
+        if isinstance(v, dict):
+            if any(str(v.get(k)) == oid for k in ("id", "uuid", "_id") if k in v):
+                if not oid.isdigit() or _names(json.dumps(v), owner):
+                    return True
+            stack.extend(v.values())
+        elif isinstance(v, list):
+            stack.extend(v)
+    return False
 
 
 def _dig(data, dotted: str):
@@ -176,15 +217,20 @@ class Session:
         return ({"Authorization": f"Bearer {token}"} if isinstance(token, str) and token
                 else None), got.status
 
-    def get(self, auth: dict | None):
-        """GET the one resource, optionally signed in (auth from login())."""
+    def get(self, auth: dict | None, path: str | None = None):
+        """GET the one resource, optionally signed in (auth from login()).
+        `path` is one of the case's listed_in paths instead (v0.9.0): the
+        only other paths a proof may read, and only by GET."""
+        if path is not None and path not in self.case.listed_in:
+            raise ValueError(f"{path} isn't the resource or one of the case's listed_in paths")
+        url = self.case.base + path if path is not None else self.case.resource_url
         self._pace()
         if self.log:
-            self.log(self.case.host, self.case.resource_url, self.rule)
+            self.log(self.case.host, url, self.rule)
         headers = dict(self.base_headers)
         if auth:
             headers.update(auth)
-        return self.send("GET", self.case.resource_url, headers, None)
+        return self.send("GET", url, headers, None)
 
 
 def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) -> Verdict:
@@ -262,6 +308,17 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
     if actor_resp.status == 200 and _fingerprint(actor_resp.body) == owner_fp:
         ev.append("the actor received the same resource the owner did "
                   "(identical response fingerprint); no copy of the data is kept")
+        # 6. Shared by design? The app itself lists the object for the actor (v0.9.0).
+        oid = _object_id(case.resource)
+        for path in case.listed_in if oid else ():
+            listed = get(actor_auth, path)
+            ev.append(f"actor {case.actor} GET {path}: {listed.status or listed.error}")
+            if listed.status == 200 and _lists_object(listed.body, oid, case.owner):
+                ev.append(f"{path} lists the object (its own id {oid}) for {case.actor}: the app shares it")
+                return Verdict(item["id"], "access_between_accounts", RULED_OUT,
+                               f"{case.actor} can read {case.owner}'s {case.resource}, but the app itself "
+                               f"lists it for {case.actor} at {path}: shared by design, not a leak",
+                               ev, now, reason=SHARED)
         return Verdict(item["id"], "access_between_accounts", CONFIRMED,
                        f"{case.actor} can read {case.owner}'s resource {case.resource} — "
                        "broken access control", ev, now,

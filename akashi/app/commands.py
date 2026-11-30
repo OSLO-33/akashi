@@ -67,7 +67,12 @@ def _plan_lines(case) -> list:
     else:
         lines = [f"access check: can {case.actor} read {case.owner}'s {case.resource} at {case.host}?"]
     lines += [f"  {method:<4} {url}      {purpose}" for method, url, purpose in plan_requests(case)]
-    lines.append("  5 requests total, GET only to the resource and POST only to the login path, "
+    n = len(getattr(case, "listed_in", ()))
+    if n:
+        lines += [f"  GET  {case.base}{p}      only if {case.actor} can read it: does the app itself list it "
+                  f"for {case.actor}? (shared by design)" for p in case.listed_in]
+    lines.append(f"  {5 + n if n else 5} requests at most, GET only to the resource"
+                 f"{' and the listed paths' if n else ''} and POST only to the login path, "
                  "no redirects followed, 1 request/second.")
     return lines
 

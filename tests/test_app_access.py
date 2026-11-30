@@ -523,3 +523,98 @@ def test_a_4xx_that_still_carries_the_owners_data_is_not_ruled_out():
     v, _ = run_email([F(200, '{"token": "OWN"}'), F(200, HISTORY), F(401, ""), F(200, '{"token": "ACT"}'),
                       F(400, '{"error": "bad", "debug": "gym-a@example.com"}')])
     assert v.status == INCONCLUSIVE
+
+
+# --- shared by design (v0.9.0) ----------------------------------------------------
+
+POST_ID = "PRaJSnhx39QkSyuTTQTnSU"
+POST = json.dumps({"id": POST_ID, "title": "hi", "author": {"email": "bob@41xlab.test"}})
+
+
+def listed_item(resource, listed_in=("/api/posts/recent",), owner="bob@41xlab.test"):
+    c = case_mod.Case("access_between_accounts", "https://app.41xlab.test", "app.41xlab.test",
+                      resource, owner, "alice@41xlab.test", case_mod.Login("/api/login"), tuple(listed_in))
+    return {"id": "A1", "targets": {"case": c, "passwords": {owner: "bpw", "alice@41xlab.test": "apw"}}}
+
+
+def run_listed(it, responses):
+    send, calls = sender(list(responses))
+    return access.prove(it, scope=Scope(), send=send, sleep=lambda s: None), calls
+
+
+READS = [F(200, '{"token": "OWN"}'), None, F(401, ""), F(200, '{"token": "ACT"}'), None]
+
+
+def reads(body):
+    r = list(READS)
+    r[1] = r[4] = F(200, body)
+    return r
+
+
+def test_an_object_the_app_lists_for_the_actor_is_shared_by_design():
+    feed = json.dumps({"posts": [{"id": "other1x2y3z", "author": {"email": "carol@41xlab.test"}},
+                                 json.loads(POST)]})
+    v, calls = run_listed(listed_item(f"/api/posts/{POST_ID}"), reads(POST) + [F(200, feed)])
+    assert v.status == RULED_OUT and v.reason == access.SHARED
+    assert "lists it for alice@41xlab.test at /api/posts/recent: shared by design" in v.headline
+    assert calls[-1]["url"] == "https://app.41xlab.test/api/posts/recent" and calls[-1]["auth"] == "Bearer ACT"
+    assert calls[-1]["method"] == "GET"
+
+
+def test_a_reference_to_the_object_in_a_list_never_excuses_it():
+    # crAPI's feed names each poster's vehicle as author.vehicleid: that's a leak feeding the BOLA, not sharing
+    car = "fb1601dd-efa2-4e56-bcdb-dfc793a08785"
+    feed = json.dumps({"posts": [{"id": POST_ID, "author": {"email": "bob@41xlab.test", "vehicleid": car}}]})
+    v, _ = run_listed(listed_item(f"/api/vehicle/{car}/location"), reads('{"lat": 1}') + [F(200, feed)])
+    assert v.status == CONFIRMED
+
+
+def test_a_numeric_id_counts_as_listed_only_with_the_owner_named_in_it():
+    others = json.dumps([{"id": 7, "name": "a mechanic"}])
+    v, _ = run_listed(listed_item("/api/reports?report_id=7"), reads('{"r": 1}') + [F(200, others)])
+    assert v.status == CONFIRMED
+    mine = json.dumps([{"id": 7, "by": "bob@41xlab.test"}])
+    v, _ = run_listed(listed_item("/api/reports?report_id=7"), reads('{"r": 1}') + [F(200, mine)])
+    assert v.status == RULED_OUT and v.reason == access.SHARED
+
+
+def test_a_list_that_doesnt_hold_it_still_confirms_and_every_list_is_tried():
+    it = listed_item(f"/api/posts/{POST_ID}", listed_in=("/api/a", "/api/b"))
+    v, calls = run_listed(it, reads(POST) + [F(403, ""), F(200, '{"posts": []}')])
+    assert v.status == CONFIRMED and [c["url"][-6:] for c in calls[-2:]] == ["/api/a", "/api/b"]
+
+
+def test_without_listed_in_nothing_extra_is_sent():
+    v, calls = run_listed(listed_item(f"/api/posts/{POST_ID}", listed_in=()), reads(POST))
+    assert v.status == CONFIRMED and len(calls) == 5
+
+
+def test_the_session_reads_nothing_but_the_resource_and_the_listed_paths():
+    it = listed_item(f"/api/posts/{POST_ID}")
+    s = access.Session(it["targets"]["case"], {}, rule="*", base_headers={}, log=None,
+                       send=lambda *a: F(200, ""), sleep=lambda s: None)
+    with pytest.raises(ValueError, match="isn't the resource or one of the case's listed_in paths"):
+        s.get(None, "/api/admin")
+
+
+@pytest.mark.parametrize("value, msg", [
+    ('listed_in = "/api/posts"', "must be a list of paths"),
+    ('listed_in = ["/a", "/b", "/c", "/d"]', "at most 3"),
+    ('listed_in = ["/api/../x"]', "one exact path"),
+])
+def test_bad_listed_in_is_refused(tmp_path, value, msg):
+    with pytest.raises(case_mod.CaseError, match=msg):
+        case_mod.load(write(tmp_path, CASE_TOML + value + "\n"))
+
+
+def test_listed_in_loads(tmp_path):
+    c = case_mod.load(write(tmp_path, CASE_TOML + 'listed_in = ["/api/notes/recent"]\n'))
+    assert c.listed_in == ("/api/notes/recent",)
+
+
+def test_the_plan_shows_the_listed_paths_before_any_yes(tmp_path):
+    from akashi.app import commands
+    c = case_mod.load(write(tmp_path, CASE_TOML + 'listed_in = ["/api/notes/recent"]\n'))
+    lines = commands._plan_lines(c)
+    assert any("GET  https://app.41xlab.test/api/notes/recent" in ln and "shared by design" in ln for ln in lines)
+    assert lines[-1].startswith("  6 requests at most, GET only to the resource and the listed paths")
