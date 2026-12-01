@@ -1,8 +1,8 @@
 """
 akashi.api for app-logic cases (v0.3.1): app_plan() and prove_app(), what
-0x41 calls when a person approves an app check Claude asked for.
+s33k calls when a person approves an app check Claude asked for.
 
-The keys these return are a contract (0x41 reads them), locked below. No
+The keys these return are a contract (s33k reads them), locked below. No
 test touches the network: access._send is replaced with a queue of answers.
 """
 

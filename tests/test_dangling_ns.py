@@ -201,7 +201,7 @@ def test_a_rate_limited_registry_never_raises_the_alarm(monkeypatch):
 ])
 def test_every_unclear_outcome_carries_its_reason_code(monkeypatch, case, reason):
     """v0.7.2: every outcome but "fixed" is inconclusive, so the reason code is
-    what tells them apart (0x41 shows it next to the "?", kaidoku can use it)."""
+    what tells them apart (s33k shows it next to the "?", kaidoku can use it)."""
     fake(monkeypatch, **case)
     v = verify.prove(item())
     assert v.status == INCONCLUSIVE and v.reason == reason

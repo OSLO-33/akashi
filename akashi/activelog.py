@@ -11,8 +11,8 @@ two tools read the same way: what was sent, to whom, under which scope.
      "reason", "scope_sha256"}
 
 "via" says where the run was started: "cli" (the akashi command) unless a
-caller wraps it in context(via="mcp", approval=<id>), as 0x41 does for an
-active proof a person approved in a terminal for an agent (0x41 issue #2).
+caller wraps it in context(via="mcp", approval=<id>), as s33k does for an
+active proof a person approved in a terminal for an agent (s33k issue #2).
 "approval" is present only then, so each line ties back to its approval.
 
 The file lives under Akashi's data home (AKASHI_HOME, the repo, or ~/.akashi),

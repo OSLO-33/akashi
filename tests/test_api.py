@@ -1,7 +1,7 @@
 """
-The contract with the 0x41 pipeline (v0.2): what akashi.api returns.
+The contract with the s33k pipeline (v0.2): what akashi.api returns.
 
-`0x41 run` calls these instead of the command line. If a change renames or
+`s33k vet` calls these instead of the command line. If a change renames or
 drops one of these keys, this fails before the pipeline breaks. DNS, email
 and HTTP are all stubbed: no test reaches the network (see conftest.py).
 """
@@ -159,7 +159,7 @@ def test_a_clean_scan_says_monomi_found_nothing(tmp_path, capsys):
     assert "yet" not in out.split("Monomi found")[1].split("\n")[0]
 
 
-# ---------- active.log: who started the run (v0.2.2, for 0x41 issue #2) ----------
+# ---------- active.log: who started the run (v0.2.2, for s33k issue #2) ----------
 
 def log_lines(tmp_path):
     from akashi import activelog

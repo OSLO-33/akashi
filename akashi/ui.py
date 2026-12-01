@@ -21,12 +21,12 @@ LOGO_WIDTH = max(len(row) for row in LOGO)
 
 
 def banner() -> str:
-    """The "akashi" wordmark with "by Øx41 · version" under its right edge.
+    """The "akashi" wordmark with "by Øx33 · version" under its right edge.
 
     Narrow terminals get a one-line version so the big one never wraps.
     """
-    tag_text = f"by Øx41 · v{__version__}"
-    tag = (paint("by ", GREY) + paint("Øx41", BOLD, WHITE)
+    tag_text = f"by Øx33 · v{__version__}"
+    tag = (paint("by ", GREY) + paint("Øx33", BOLD, WHITE)
            + paint(f" · v{__version__}", GREY))
 
     cols = shutil.get_terminal_size((110, 24)).columns

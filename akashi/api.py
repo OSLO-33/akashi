@@ -1,5 +1,5 @@
 """
-Akashi as a library (v0.2): what the 0x41 pipeline (`0x41 run`) calls.
+Akashi as a library (v0.2): what the s33k pipeline (`s33k vet`) calls.
 
 Three functions, all quiet (they print nothing). They use the same scope
 loading, plan and proofs as the `akashi` command, so the two can't drift:
@@ -21,7 +21,7 @@ The safety rules, and where they live:
 - prove_active() never decides anything on its own. It needs a usable scope
   file, and it runs only the leads the caller lists in approved_ids, which
   must be ones the plan marked ready. The caller is responsible for showing
-  the plan and getting a person's yes first; the 0x41 command does that.
+  the plan and getting a person's yes first; the s33k command does that.
 - Every verdict is recorded in the proof history, like `akashi verify`, so
   `akashi recheck` works on leads proven through here.
 - prove_app() is active too, with the same rule: the caller shows app_plan()
@@ -99,7 +99,7 @@ def prove_active(scan_path: str, scope_path: str, approved_ids: list,
     """Run the active proofs a person approved, inside scope.
 
     via / approval go into every active.log line of this run: "mcp" plus the
-    approval id when 0x41 runs a proof a person approved in a terminal for an
+    approval id when s33k runs a proof a person approved in a terminal for an
     agent; the default "cli" otherwise.
 
     Only leads that are both in approved_ids AND marked ready by the plan

@@ -1,15 +1,15 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/0x41io/akashi/main/assets/akashi-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/0x41io/akashi/main/assets/akashi-light.png">
-    <img src="https://raw.githubusercontent.com/0x41io/akashi/main/assets/akashi-banner.png" alt="ʌkʌshi by 0x41" width="357">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/OSLO-33/akashi/main/assets/akashi-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/OSLO-33/akashi/main/assets/akashi-light.png">
+    <img src="https://raw.githubusercontent.com/OSLO-33/akashi/main/assets/akashi-banner.png" alt="ʌkʌshi by OSLO33" width="357">
   </picture>
 </p>
 
 **Monomi finds. Akashi proves. Kaidoku explains.**
 
-Akashi is the third tool in the [0x41](https://0x41.sh) security suite. It takes
-a lead from a [Monomi](https://github.com/0x41io/monomi) scan, confirms or rules
+Akashi is the third tool in the [OSLO33](https://0x41.sh) security suite. It takes
+a lead from a [Monomi](https://github.com/OSLO-33/monomi) scan, confirms or rules
 it out with evidence, gives the exact fix, and re-checks it after the fix:
 **prove, fix, re-check.**
 
@@ -29,7 +29,7 @@ out not to exist. Akashi is built the other way around.
   HTTP responses behind it are saved to an append-only history, so anyone can
   check how the call was made.
 - **No AI makes the call.** Akashi's checks are plain code that give the same
-  answer every run. [Kaidoku](https://github.com/0x41io/kaidoku) can explain a
+  answer every run. [Kaidoku](https://github.com/OSLO-33/kaidoku) can explain a
   verdict in plain English, but it never changes one.
 - **"Unclear" is an honest answer.** When the evidence can't settle it (a
   timeout, a firewall that drops traffic, a stock default page), Akashi says so
@@ -37,15 +37,15 @@ out not to exist. Akashi is built the other way around.
 - **A fix isn't done until it's re-checked.** `recheck` runs the same check
   again and records fixed, still open, or unclear.
 
-> Status: **v0.9.0.** The full **prove, fix, re-check** loop is built: `plan`
+> Status: **v0.10.0.** The full **prove, fix, re-check** loop is built: `plan`
 > (show what would be checked, send nothing), `verify` (run the checks after a
 > typed yes), and `recheck` (re-run a confirmed lead after you fix it, to prove
 > it's closed). The passive checks (the takeover re-check over DNS, the registry
 > (RDAP) lookup for an unknown-service takeover, and the email re-check) never
 > touch the target; the active checks (going around the CDN, and since v0.6.0
 > exposed files) run only inside scope. A **confirmed** lead prints the exact fix to close it. Since
-> v0.2, a library API (`akashi.api`) lets the [0x41](https://github.com/0x41io/0x41)
-> pipeline run Akashi too (`0x41 vet`, and from Claude over MCP), with every
+> v0.2, a library API (`akashi.api`) lets the [s33k](https://github.com/OSLO-33/s33k)
+> pipeline run Akashi too (`s33k vet`, and from Claude over MCP), with every
 > active request logged with who started it and which approval allowed it.
 >
 > Since v0.3, Akashi also proves one **application-logic** flaw: broken access
@@ -56,10 +56,10 @@ out not to exist. Akashi is built the other way around.
 > it keeps only a hash of the response, never the data.
 >
 > Since v0.3.1 the library API covers app checks too (`akashi.api.app_plan()`,
-> `akashi.api.prove_app()`), so [0x41](https://github.com/0x41io/0x41) can run one Claude asked for, after a
+> `akashi.api.prove_app()`), so [s33k](https://github.com/OSLO-33/s33k) can run one Claude asked for, after a
 > person's typed yes in a terminal.
 >
-> v0.3.2 to v0.3.5 only move Akashi onto [mønømi](https://github.com/0x41io/monomi) v1.22.0 (new
+> v0.3.2 to v0.3.5 only move Akashi onto [mønømi](https://github.com/OSLO-33/monomi) v1.22.0 (new
 > `management` hostname category), v1.22.1 (Microsoft 365 and Google's front end count as third-party
 > hosting) and v1.23.0 (the target's own server decided by CNAME too, vendor hosts out of around-the-CDN
 > leads, ranked leads) and v1.23.1 (CVEs on someone else's server never count as the
@@ -89,7 +89,7 @@ out not to exist. Akashi is built the other way around.
 > `app.example.com` to the scope check while `requests` connected to `evil.test`, so the login,
 > with your test account's password, would have gone there. Every request the app checks send
 > is also checked one last time, right before sending: the host it will really connect to must
-> be the one the URL names, or nothing is sent. Akashi now pins [mønømi](https://github.com/0x41io/monomi)
+> be the one the URL names, or nothing is sent. Akashi now pins [mønømi](https://github.com/OSLO-33/monomi)
 > v1.25.0 (whose scope check got the same fix), and `requirements.txt` agrees with
 > `pyproject.toml` again (a test keeps them in step).
 >
@@ -102,13 +102,13 @@ out not to exist. Akashi is built the other way around.
 > alone, which is the fix); **inconclusive** otherwise: a timeout, a host that refuses every path, a
 > catch-all page, or files past the cap of 5 not asked. The evidence says what a file is, never
 > what it holds. A confirmed secrets file's fix says to change everything in it, not just remove it.
-> Akashi now pins [mønømi](https://github.com/0x41io/monomi) v1.27.0, and every active log line
+> Akashi now pins [mønømi](https://github.com/OSLO-33/monomi) v1.27.0, and every active log line
 > names the rule it was for (`exposed_file` or `around_cdn`).
 >
 > v0.6.1 says exactly what a registered vendor domain rules out: a dangling CNAME at an unknown
 > service whose domain is registered is ruled out because it "can't be claimed by registering the
 > domain", no longer "an attacker can't claim it" (a claim inside the vendor's own platform isn't
-> tested). It pins [mønømi](https://github.com/0x41io/monomi) v1.28.0, which stops sending leads for
+> tested). It pins [mønømi](https://github.com/OSLO-33/monomi) v1.28.0, which stops sending leads for
 > names nobody on the internet can create (`*.internal.aws` and other brand or private TLDs) and
 > lists around-the-CDN origins likeliest first, so the five Akashi tries go to the best candidates.
 > Licensed AGPL-3.0-only from this version on; earlier versions stay MIT.
@@ -120,12 +120,12 @@ out not to exist. Akashi is built the other way around.
 > target's web servers), and looks up whether their domains are registered. A nameserver on a domain
 > with no registration found is the dangerous case, since whoever registers it answers DNS for the
 > whole zone, and like every "free" answer it's **inconclusive: confirm by hand**, never "go claim
-> it". Pins [mønømi](https://github.com/0x41io/monomi) v1.28.1 (Route 53 delegations graded right).
+> it". Pins [mønømi](https://github.com/OSLO-33/monomi) v1.28.1 (Route 53 delegations graded right).
 > The registry check now tells "no registration found" (HTTP 404) apart from "couldn't check" (a
 > rate limit, an error): only the first can raise the confirm-by-hand alarm, for takeovers too. Each
 > domain is asked once per run, and a rate limit waits once, as the registry asks, before trying again.
 >
-> v0.7.1 pins [mønømi](https://github.com/0x41io/monomi) v1.29.2 (BBOT import, every own server
+> v0.7.1 pins [mønømi](https://github.com/OSLO-33/monomi) v1.29.2 (BBOT import, every own server
 > checked on Shodan InternetDB, OpenSearch endpoints graded stale), so the suite installs together.
 >
 > v0.7.2 pins mønømi v1.29.3. Registry (RDAP) lookups are paced, about one a second per registry, and a rate limit waits as
@@ -144,6 +144,8 @@ out not to exist. Akashi is built the other way around.
 > v0.7.6: app-logic checks can run against a practice lab on your own machine (crAPI, Juice Shop in Docker). A case's `base` must still be `https://`, except a name under `.localhost` (reserved for "this machine" by RFC 6761) whose every address is a loopback address: then `http://` is allowed. Both are checked when the case loads; any other `http://` base, including a real name pointed at 127.0.0.1 or a bare IP, is refused. Use names like `crapi.gym.localhost` so the scope file can name them.
 >
 > v0.9.0, from the gym's first false alarm (a crAPI forum post: every user reads every post, by design): an access case may name up to 3 `listed_in` paths, lists the app shows any account (a feed, a directory). When the actor can read the owner's object, Akashi GETs them as the actor first; if the app itself lists the object for the actor, under the object's **own** `id` or `uuid`, it's ruled out as shared by design (reason `shared_by_design`), not called a bug. A reference in another field never counts: crAPI's feed names each poster's vehicle as `author.vehicleid`, and that's a leak feeding a BOLA, not sharing. A numeric id counts only when the listed object also names the owner. The plan shows the extra GETs before any yes.
+>
+> v0.10.0: the suite is now OSLO33 (code name 0x33), and the `0x41` command is `s33k`. The repo moved to github.com/OSLO-33/akashi (old links redirect). Pins [mønømi](https://github.com/OSLO-33/monomi) v1.33.0, so active requests carry `oslo33-monomi/...` as their User-Agent. The banner reads `by Øx33`. Nothing Akashi proves, plans or records changes, and every `akashi.api` field is the same.
 
 > v0.8.0, from the first gym baseline (crAPI and Juice Shop; 2 of 4 known bugs proven, 0 false alarms): three gaps closed in the access check. (1) A login token nested in the answer is read: `token_field = "authentication.token"` (Juice Shop). (2) When the no-login request gets the owner's data, and that answer names the owner's login **email**, it's confirmed as missing authentication (reason `no_login`) instead of "public"; a username never counts, since usernames are often public by design, and a page without the owner's email stays "public". (3) Another account refused with any 4xx but 408/429, with an answer that differs from the owner's and doesn't name the owner, is ruled out with the status named (Juice Shop answers 400). The privileged-function check reads nested tokens too.
 
@@ -179,7 +181,7 @@ Requires Python 3.14+. Akashi imports Monomi as a library, pinned to the release
 whose contract test locks the fields Akashi reads.
 
 ```bash
-git clone https://github.com/0x41io/akashi.git
+git clone https://github.com/OSLO-33/akashi.git
 cd akashi
 python3 -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
@@ -218,7 +220,7 @@ they need no scope.
 
 ### As a library (v0.2)
 
-The 0x41 pipeline (`0x41 vet`) calls Akashi directly. All three functions are
+The s33k pipeline (`s33k vet`) calls Akashi directly. All three functions are
 quiet (they print nothing) and use the same scope, plan and proofs as the
 `akashi` command:
 
@@ -239,9 +241,9 @@ proof history, so `akashi recheck` works on them. What these return is locked
 by `tests/test_api.py`.
 
 `prove_active(..., via="mcp", approval="<id>")` (v0.2.2) marks every
-`scans/active.log` line of that run with where it came from: 0x41 uses it for
+`scans/active.log` line of that run with where it came from: s33k uses it for
 an active proof an agent asked for and a person approved in a terminal
-(`0x41 approve`), so the log ties each request to its approval. The default is
+(`s33k approve`), so the log ties each request to its approval. The default is
 `via="cli"`, with no approval.
 
 ## Known limits
@@ -271,17 +273,17 @@ an active proof an agent asked for and a person approved in a terminal
 - The plan is shown in full and sent only after a typed `yes`.
 - Only the approved plan is sent — no newly found hosts, no extra URLs.
 - Every active request is logged to `scans/active.log` before it goes out,
-  with `via` (`cli`, or `mcp` plus the approval id when 0x41 ran it).
+  with `via` (`cli`, or `mcp` plus the approval id when s33k ran it).
 - A partial result is **inconclusive**, never "confirmed".
 - Through the library, active checks run only for lead IDs a person approved
   (`approved_ids`), only inside scope, and never without a scope file.
 
 ## Licensing
 
-Copyright (c) 2026 0x41.
+Copyright (c) 2026 OSLO33.
 
 From v0.6.1 on, akashi is licensed under the **GNU Affero General Public License v3.0 only** (AGPL-3.0-only); see [LICENSE](LICENSE). Versions before v0.6.1 were released under the MIT License and stay under it.
 
 In short: you can use, study, change and share it. If you share a changed version, or run one as a network service other people use, you must make its source available to them under the same license. This is a summary; the LICENSE text is what counts.
 
-Outside contributions need a contributor license agreement (CLA), so 0x41 can keep licensing the project as a whole. Open an issue and ask before sending a pull request.
+Outside contributions need a contributor license agreement (CLA), so OSLO33 can keep licensing the project as a whole. Open an issue and ask before sending a pull request.

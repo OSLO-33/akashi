@@ -17,7 +17,7 @@ INCONCLUSIVE = "inconclusive"  # not enough to say either way; says what's missi
 # can explain it without parsing the headline.
 ORIGIN_SILENT = "origin_silent"  # origin timed out while the CDN still answered
 # dangling_ns (v0.7.2): every outcome but "fixed" is inconclusive, so the reason
-# is what tells them apart at a glance (0x41 shows it next to the "?")
+# is what tells them apart at a glance (s33k shows it next to the "?")
 PARENT_UNREACHABLE = "parent_unreachable"    # the parent zone couldn't be asked
 DELEGATION_ELSEWHERE = "delegation_elsewhere"  # the parent names no nameservers for the cut
 NS_UNREGISTERED = "ns_unregistered"          # a nameserver's domain had no registration: confirm by hand

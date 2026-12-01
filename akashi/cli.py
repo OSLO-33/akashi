@@ -306,7 +306,7 @@ def cmd_recheck(args) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="akashi", description="0x41 / akashi - prove Monomi's leads, then fix and re-check")
+        prog="akashi", description="OSLO33 / akashi - prove Monomi's leads, then fix and re-check")
     parser.add_argument("--version", action="version", version=f"akashi {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
