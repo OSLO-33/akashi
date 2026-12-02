@@ -31,7 +31,7 @@ def load_scan(path: str) -> dict:
     except FileNotFoundError:
         raise ScanError(f"no scan file at {path}")
     except (json.JSONDecodeError, UnicodeDecodeError):
-        raise ScanError(f"{path} isn't valid JSON (is it a Monomi --json scan?)")
+        raise ScanError(f"{path} isn't valid JSON (is it a monomi --json scan?)")
     if not isinstance(data, dict):
         raise ScanError(f"{path} isn't a MONOMI scan (expected an object at the top)")
     return data
@@ -52,7 +52,7 @@ def scan_version(scan: dict) -> tuple[int, int, int]:
             + ".".join(map(str, MIN_MONOMI)) + " or newer.")
     if version < MIN_MONOMI:
         raise ScanError(
-            f"this scan is from Monomi {'.'.join(map(str, version))}, but AKASHI "
+            f"this scan is from MONOMI {'.'.join(map(str, version))}, but AKASHI "
             f"needs {'.'.join(map(str, MIN_MONOMI))} or newer. Re-run the scan.")
     return version
 

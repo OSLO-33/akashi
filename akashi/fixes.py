@@ -1,7 +1,7 @@
 """
 The fix for a confirmed lead: the exact steps that close it.
 
-Built the same way as the verdicts — from Monomi's typed ``rule`` and
+Built the same way as the verdicts — from MONOMI's typed ``rule`` and
 ``targets``, never from its prose, so a MONOMI wording change can't quietly
 alter an AKASHI fix. Pure data, no network. Only a confirmed verdict gets a
 fix; a ruled-out or inconclusive one has nothing to close.

@@ -71,7 +71,7 @@ RECHECK_FOOTER = "`recheck` re-runs these checks after a typed yes to see if the
 
 def _print_plan(scan, version, scope, scope_problem, steps, footer=PLAN_FOOTER):
     target = scan.get("target", "?")
-    print(f"Akashi plan for {target}  (from Monomi {'.'.join(map(str, version))})")
+    print(f"AKASHI plan for {target}  (from MONOMI {'.'.join(map(str, version))})")
     if scope is not None:
         rules = len(getattr(scope, "rules", []) or [])
         print(f"Scope: {scope.path}  (sha256 {scope.sha256[:12]}…, {rules} rule(s))")
@@ -251,7 +251,7 @@ def cmd_recheck(args) -> int:
                if (state.latest(target, it.get("rule"), it.get("id"), lead_key(it)) or {})
                .get("status") == "confirmed"]
 
-    print(f"AKASHI re-check for {target}  (from Monomi {'.'.join(map(str, version))})")
+    print(f"AKASHI re-check for {target}  (from MONOMI {'.'.join(map(str, version))})")
     if not pending:
         print("No confirmed leads to re-check. Run `akashi verify` first, apply a fix, "
               "then re-check.")

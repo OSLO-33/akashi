@@ -10,7 +10,7 @@ def test_plan_prints_and_exits_zero(tmp_path, capsys):
     code = main(["plan", conftest.cdn_and_email_scan(tmp_path), "--scope", scope])
     out = capsys.readouterr().out
     assert code == 0
-    assert "Akashi plan for origins.test" in out
+    assert "AKASHI plan for origins.test" in out
     assert "around_cdn" in out and "email_spoofing" in out
     assert "would send:" in out               # the active check is ready and shown
     assert "sends nothing" in out

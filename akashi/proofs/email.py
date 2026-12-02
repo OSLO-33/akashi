@@ -39,7 +39,7 @@ def email_facts(result: dict) -> dict:
     spf_all      "-all" | "~all" | "?all" | "+all" | "redirect" | "" (no all rule)
     spf_includes up to MAX_INCLUDES hostnames from include: terms
     spf_only_all True when SPF is just "v=spf1 -all" (the domain says it sends no mail)
-    dkim         the DKIM selectors found (from Monomi's fixed list)
+    dkim         the DKIM selectors found (from MONOMI's fixed list)
     dmarc        "missing" | "present"
     dmarc_policy the p= value, or ""
     dmarc_rua    True when the DMARC record asks for aggregate reports (rua=)
