@@ -4,7 +4,7 @@ The result of trying to prove one lead.
 A verdict is deliberately one of three things. "inconclusive" is the default
 and the safe one: a partial or unclear check never becomes "confirmed". Every
 verdict carries its own evidence (the DNS answers, who confirmed them, the
-time), so a person or Kaidoku can see exactly why.
+time), so a person or KAIDOKU can see exactly why.
 """
 
 from dataclasses import dataclass, field

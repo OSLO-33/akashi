@@ -1,7 +1,7 @@
 """
 Registry (RDAP) lookup: is a domain registered, or free for anyone to take?
 
-Used to settle a takeover_unknown lead. Monomi flags it when a hostname's CNAME
+Used to settle a takeover_unknown lead. MONOMI flags it when a hostname's CNAME
 points at a name on a service it doesn't recognise. Whether an attacker could
 claim it by registering a domain comes down to one question: is the CNAME
 target's registrable domain registered? (A claim inside a vendor's own
@@ -12,7 +12,7 @@ platform is a different question, which this doesn't test.)
   - anything else (no active registration found, no RDAP for the TLD, an error,
                    a reserved TLD) -> left inconclusive. A "free" answer from a
                    redirector is ambiguous (truly free vs no RDAP service), and
-                   claiming a domain is a human decision, so Akashi never turns
+                   claiming a domain is a human decision, so AKASHI never turns
                    this into a "confirmed, go claim it".
 
 This asks the public RDAP registry about a domain name. It never contacts the

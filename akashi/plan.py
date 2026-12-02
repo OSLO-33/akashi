@@ -1,5 +1,5 @@
 """
-Turn Monomi's leads into a plan of what Akashi would do to prove them.
+Turn MONOMI's leads into a plan of what AKASHI would do to prove them.
 
 This is pure data: it reads a scan's findings and decides, for each one, what
 checks it needs and whether scope allows them. It never touches the network.
@@ -46,7 +46,7 @@ def _host_in_scope(scope, host: str) -> bool:
     return scope is not None and scope.match(host).allowed
 
 
-# Origins tried per around-the-CDN lead (v0.4.0, mønømi v1.24 groups every
+# Origins tried per around-the-CDN lead (v0.4.0, MONOMI v1.24 groups every
 # origin candidate into one lead): one request each, plus the one through the
 # CDN. The rest are named in the plan and keep the verdict from ruling it out.
 MAX_ORIGINS = 5
@@ -54,7 +54,7 @@ MAX_ORIGINS = 5
 
 def origins_of(item) -> list[dict]:
     """Every origin candidate of an around-the-CDN lead, ranked, as
-    [{"ip", "hosts"}]. mønømi v1.24 lists them in targets["origins"]; an
+    [{"ip", "hosts"}]. MONOMI v1.24 lists them in targets["origins"]; an
     older scan has one origin per lead: its first IP and its hosts."""
     t = item["targets"]
     if t.get("origins"):
@@ -66,7 +66,7 @@ def origins_to_try(item, scope) -> tuple[list[dict], list[dict]]:
     """(tried, past the cap): the origins this check sends a request to, each
     {"ip", "via"} (the first in-scope hostname pointing at it, so the origin is
     reached through a name we're allowed to test, never a bare IP alone), in
-    mønømi's order. The plan and the proof both use this, so the requests a
+    MONOMI's order. The plan and the proof both use this, so the requests a
     person approves are exactly the ones sent."""
     usable = []
     for o in origins_of(item):
@@ -81,7 +81,7 @@ def _around_cdn(item, scope) -> tuple[bool, str, list]:
 
     An active check is fail-closed: it runs only inside an approved scope. For
     this one that means the fronted host is in scope, and at least one in-scope
-    hostname (Monomi already filtered targets["hosts"] to those) resolves to
+    hostname (MONOMI already filtered targets["hosts"] to those) resolves to
     the origin, so the origin is reached through a name we're allowed to test,
     not a bare IP.
     """

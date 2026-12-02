@@ -2,8 +2,8 @@
 The research header: an identifying header that some bug bounty programs
 require on active traffic (e.g. ``X-Bug-Bounty: your-handle``).
 
-Since v0.2.7 this is Monomi's ``monomi.research`` (Monomi v1.19.0 added its
-own ``--research``), so Akashi and Monomi read a research file exactly the
+Since v0.2.7 this is MONOMI's ``monomi.research`` (MONOMI v1.19.0 added its
+own ``--research``), so AKASHI and MONOMI read a research file exactly the
 same way: one ``Name: value`` header per line, ``#`` comments, sha256-hashed
 and shown in the plan like the scope. Values are stripped (``requests``
 refuses a value that starts with a space), and ``Host``, ``Content-Length``,

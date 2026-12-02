@@ -154,9 +154,9 @@ def test_a_clean_scan_says_monomi_found_nothing(tmp_path, capsys):
     from akashi import cli
     assert cli.main(["verify", _empty_scan(tmp_path)]) == 0
     out = capsys.readouterr().out
-    assert "Monomi found no leads in this scan: nothing to verify." in out
+    assert "MONOMI found no leads in this scan: nothing to verify." in out
     assert "Nothing to verify in this scan." not in out                 # said once, not twice
-    assert "yet" not in out.split("Monomi found")[1].split("\n")[0]
+    assert "yet" not in out.split("MONOMI found")[1].split("\n")[0]
 
 
 # ---------- active.log: who started the run (v0.2.2, for s33k issue #2) ----------

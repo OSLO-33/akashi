@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "akashi"
-description = "OSLO33 / akashi - prove Monomi's leads, give the fix, re-check"
+description = "OSLO33 / AKASHI - prove MONOMI's leads, give the fix, re-check"
 readme = "README.md"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
@@ -16,7 +16,7 @@ authors = [{ name = "OSLO33" }]
 requires-python = ">=3.14"
 dynamic = ["version"]
 dependencies = [
-    "monomi @ git+https://github.com/OSLO-33/monomi@v1.33.0",
+    "monomi @ git+https://github.com/OSLO-33/monomi@v1.33.1",
     # registrable-domain extraction (Public Suffix List) for the registry check;
     # pinned to its bundled snapshot at runtime so it never fetches
     "tldextract>=5",

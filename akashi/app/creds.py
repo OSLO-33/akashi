@@ -4,7 +4,7 @@ Read the test-account credentials for an app-logic check.
 These are logins for accounts the person controls, used to prove whether one
 of their own accounts can reach another's data. They live in their own file,
 never in the case file, and the file is refused unless only its owner can read
-it (a real file, owned by you, permissions 600) — the same rule Monomi's key
+it (a real file, owned by you, permissions 600) — the same rule MONOMI's key
 file uses, and the one ssh uses for private keys.
 
     {

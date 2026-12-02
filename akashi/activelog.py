@@ -1,8 +1,8 @@
 """
-scans/active.log: Akashi's audit trail of every ACTIVE request and refusal.
+scans/active.log: AKASHI's audit trail of every ACTIVE request and refusal.
 
 One JSON object per line, written BEFORE the request is sent, so a request that
-hangs or crashes is still on record. Same shape as Monomi's active log, so the
+hangs or crashes is still on record. Same shape as MONOMI's active log, so the
 two tools read the same way: what was sent, to whom, under which scope.
 
     {"time", "event": "request", "via": "cli"|"mcp", ["approval",] "tool", "host",
@@ -10,12 +10,12 @@ two tools read the same way: what was sent, to whom, under which scope.
     {"time", "event": "refused", "via", ["approval",] "tool", "host"|null,
      "reason", "scope_sha256"}
 
-"via" says where the run was started: "cli" (the akashi command) unless a
+"via" says where the run was started: "cli" (the AKASHI command) unless a
 caller wraps it in context(via="mcp", approval=<id>), as s33k does for an
 active proof a person approved in a terminal for an agent (s33k issue #2).
 "approval" is present only then, so each line ties back to its approval.
 
-The file lives under Akashi's data home (AKASHI_HOME, the repo, or ~/.akashi),
+The file lives under AKASHI's data home (AKASHI_HOME, the repo, or ~/.akashi),
 the same place as the proof history.
 """
 
@@ -68,6 +68,6 @@ def request(tool, host, url, scope_rule, scope_sha) -> str:
 
 
 def refused(tool, reason, host=None, scope_sha=None) -> str:
-    """Something Akashi refused to send."""
+    """Something AKASHI refused to send."""
     return _write({"event": "refused", **_context.get(), "tool": tool, "host": host,
                    "reason": reason, "scope_sha256": scope_sha})

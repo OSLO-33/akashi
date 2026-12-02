@@ -4,7 +4,7 @@ controls.
 
 The question: can the `actor` account read a resource that belongs to the
 `owner` account? Both accounts are the person's own test accounts, so the only
-data ever touched is theirs. Akashi sends a fixed, short set of requests and
+data ever touched is theirs. AKASHI sends a fixed, short set of requests and
 stops the moment it has its answer — it never walks ids or pages through data.
 
 The requests, in order (the plan prints these before the yes):
@@ -22,7 +22,7 @@ The requests, in order (the plan prints these before the yes):
 Then:
 
   actor gets 200 and the SAME response the owner got (compared by a hash of the
-      body, so Akashi keeps no copy of the data)   -> CONFIRMED: the actor
+      body, so AKASHI keeps no copy of the data)   -> CONFIRMED: the actor
       reached another account's resource.
   actor gets 401 / 403 / 404                        -> RULED_OUT: access control
       is doing its job.
@@ -145,7 +145,7 @@ class Fetched:
 
 def _fingerprint(body: str) -> str:
     """A hash of the body with whitespace runs collapsed: the same record
-    matches, trivial differences don't, and Akashi keeps no copy of the data."""
+    matches, trivial differences don't, and AKASHI keeps no copy of the data."""
     norm = re.sub(r"\s+", " ", body.strip())[:BODY_BYTES]
     return hashlib.sha256(norm.encode("utf-8", "replace")).hexdigest()
 

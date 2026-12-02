@@ -1,11 +1,11 @@
 """
-Prove a dangling NS delegation lead (mønømi's rule dangling_ns), passively.
+Prove a dangling NS delegation lead (MONOMI's rule dangling_ns), passively.
 
-mønømi flags a zone (the "cut", e.g. dev.example.com) whose lookups fail
+MONOMI flags a zone (the "cut", e.g. dev.example.com) whose lookups fail
 because the nameservers it's delegated to refuse to answer for it. Whether
 that's a takeover depends on WHICH nameservers they are, and only the parent
 zone knows: public resolvers fail as soon as they follow the broken
-delegation. So Akashi:
+delegation. So AKASHI:
 
   1. re-checks over DNS-over-HTTPS that the cut is still a broken delegation
      (fixed -> ruled out);
@@ -113,7 +113,7 @@ def prove(item: dict) -> Verdict:
     now = common.now_utc()
     ev = []
 
-    # 1. still broken? (DoH, the same check mønømi used)
+    # 1. still broken? (DoH, the same check MONOMI used)
     lame = dnscheck.lame_delegation(cut)
     if not lame:
         ev.append(f"{cut} no longer fails as a broken delegation on DNS-over-HTTPS")

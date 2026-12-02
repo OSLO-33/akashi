@@ -150,7 +150,7 @@ def write_scope(tmp_path, text):
 
 
 def many_origins_scan(tmp_path, origins=3):
-    """cdn_and_email_scan plus more origin candidates (mønømi v1.24 groups them
+    """cdn_and_email_scan plus more origin candidates (MONOMI v1.24 groups them
     into one around-the-CDN lead): api1..apiN, each on its own server answering
     web requests, ranked by IP as numbers after the apex's 203.0.113.10."""
     path = cdn_and_email_scan(tmp_path)

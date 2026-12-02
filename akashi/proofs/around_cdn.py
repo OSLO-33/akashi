@@ -1,19 +1,19 @@
 """
 Prove a go-around-the-CDN lead, actively.
 
-Monomi raises this when a host sits behind a CDN (Cloudflare, etc.) but an
+MONOMI raises this when a host sits behind a CDN (Cloudflare, etc.) but an
 origin IP it found answers web requests directly. The worry: if that origin
 serves the protected site itself, an attacker can talk to it straight and skip
 whatever the CDN filters. It's only a lead until someone checks, because the
 origin might serve something else entirely (a different site, a default page,
 or nothing for that host).
 
-Akashi checks it with the requests the plan printed, and only those:
+AKASHI checks it with the requests the plan printed, and only those:
 
   1. GET https://{front}/        — through the CDN, the normal way in.
   2. GET https://{ip}/ , Host: {front}  — straight to the origin IP, asking it
      for the same site by name (HTTP/1.1 virtual-host routing), once per
-     origin candidate (v0.4.0: mønømi v1.24 lists every candidate in one lead,
+     origin candidate (v0.4.0: MONOMI v1.24 lists every candidate in one lead,
      ranked), up to plan.MAX_ORIGINS of them, each reached through an in-scope
      name (plan.origins_to_try picks them, for the plan and this proof alike).
 
@@ -38,8 +38,8 @@ ruled out only if every one was tried and none does, and inconclusive
 otherwise, including when origins past the cap weren't tried. One origin
 gives that origin's own verdict, exactly as before.
 
-Like every active check in Akashi (exposed_file is the other), it is fail-closed on
-scope, logs every request before sending, and carries the honest Akashi
+Like every active check in AKASHI (exposed_file is the other), it is fail-closed on
+scope, logs every request before sending, and carries the honest AKASHI
 User-Agent plus the research header when one is loaded. It never follows
 redirects, never sends anything but these requests, and never changes
 anything on the target.
@@ -164,7 +164,7 @@ def _judge(front: str, ip: str, cdn: Fetched, origin: Fetched) -> tuple[str, str
         # error that says "reset" here is not proof that nothing serves the site.
         if any(w in origin.error.lower() for w in TLS_WORDS):
             ev.append("the TLS handshake with the bare IP failed; origins that require the "
-                      "site name in the handshake (SNI) do this, so Akashi can't tell here")
+                      "site name in the handshake (SNI) do this, so AKASHI can't tell here")
             return (INCONCLUSIVE, f"the origin {ip} refused the TLS handshake for a bare-IP request; "
                     "it may still serve the site, so check by hand", ev, "")
         if any(w in origin.error.lower() for w in REFUSED_WORDS):
@@ -173,7 +173,7 @@ def _judge(front: str, ip: str, cdn: Fetched, origin: Fetched) -> tuple[str, str
         if cdn.status is not None and any(w in origin.error.lower() for w in TIMEOUT_WORDS):
             ev.append(f"the CDN answered but the origin stayed silent for {TIMEOUT}s; a "
                       "firewall that drops (not rejects) non-CDN traffic does this, and so "
-                      "does a slow or overloaded server, so Akashi can't tell which")
+                      "does a slow or overloaded server, so AKASHI can't tell which")
             return (INCONCLUSIVE, f"the origin {ip} went silent (timed out) while the CDN still serves "
                     f"{front}; likely a firewall dropping direct traffic, but a timeout "
                     "can't prove it", ev, ORIGIN_SILENT)
@@ -251,7 +251,7 @@ def prove(item: dict, *, scope, research=None, log=None, send=None) -> Verdict:
 
     cdn_url = f"https://{front}/"
     # The scope rule that allowed it (e.g. "*.example.com"), recorded in the
-    # audit log like mønømi does. Not the host: that's in the log line already.
+    # audit log like MONOMI does. Not the host: that's in the log line already.
     rule = scope.match(front).rule
 
     # Request 1: the normal way in, through the CDN.

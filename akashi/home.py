@@ -1,9 +1,9 @@
 """
-Where Akashi keeps its data (the proof history).
+Where AKASHI keeps its data (the proof history).
 
-Same rule as Monomi's home.py:
+Same rule as MONOMI's home.py:
   1. the AKASHI_HOME environment variable, if set
-  2. else the repo folder, when Akashi runs from a copy of the repo
+  2. else the repo folder, when AKASHI runs from a copy of the repo
   3. else ~/.akashi (a plain pip install), so nothing is written inside the
      installed package folder.
 """
@@ -18,7 +18,7 @@ ENV_VAR = "AKASHI_HOME"
 
 def running_from_repo(folder=REPO_DIR) -> bool:
     """True if the folder above the akashi/ package is a copy of the repo
-    (its pyproject.toml names akashi). A plain install lives in site-packages,
+    (its pyproject.toml names AKASHI). A plain install lives in site-packages,
     where that file isn't present."""
     try:
         with open(os.path.join(folder, "pyproject.toml"), "rb") as f:

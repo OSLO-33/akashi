@@ -1,4 +1,4 @@
-"""The banner: the big ʌkʌshi wordmark, or one line on narrow terminals."""
+"""The banner: the big AKASHI wordmark, or one line on narrow terminals."""
 
 import os
 
@@ -23,5 +23,5 @@ def test_logo_rows_are_all_the_same_width():
 def test_narrow_terminal_gets_one_line(monkeypatch):
     _width(monkeypatch, 60)
     out = ui.banner()
-    assert "ʌkʌshi" in out and f"v{__version__}" in out
+    assert "AKASHI" in out and f"v{__version__}" in out
     assert ui.LOGO[0] not in out and out.strip().count("\n") == 0

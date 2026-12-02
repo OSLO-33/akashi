@@ -1,18 +1,18 @@
 """
-Prove an exposed-files path, actively (v0.6.0, mønømi v1.27).
+Prove an exposed-files path, actively (v0.6.0, MONOMI v1.27).
 
-Monomi's --content found files a host serves that it shouldn't (/.git/HEAD,
+MONOMI's --content found files a host serves that it shouldn't (/.git/HEAD,
 /.env, a backup zip...) and checked each one's content: a real Git HEAD, a
 real environment file. Its exposed_file path lists every file found on one
-host. A scan can be days old, so Akashi asks for each file again, right now:
+host. A scan can be days old, so AKASHI asks for each file again, right now:
 
   1. three made-up paths on the same host first (random names), to see what
      its "not found" looks like today. If a made-up path passes the same file
      check (the site now serves one page for every URL), the host can't show
      anything and the file is not asked for;
   2. one GET for the file, no redirect followed, only the first 16 KB read;
-  3. the same content check Monomi used. Akashi never copies it: it calls
-     monomi.content.recheck_file(), which uses Monomi's own judge_file(), so
+  3. the same content check MONOMI used. AKASHI never copies it: it calls
+     monomi.content.recheck_file(), which uses MONOMI's own judge_file(), so
      the two tools can never disagree on what "the real file" is.
 
 Per file, recheck_file says still_served, gone, untrusted or unclear. For the
@@ -31,7 +31,7 @@ named like secrets"), never what it holds: recheck_file keeps no values, keys
 or code, and nothing here stores the body.
 
 Like every active proof it is fail-closed on scope (checked again here, and
-again by Monomi for every request), logs each request before it is sent, and
+again by MONOMI for every request), logs each request before it is sent, and
 carries the honest User-Agent plus the research header when one is loaded.
 It sends GET requests only and changes nothing on the target.
 """
@@ -49,8 +49,8 @@ MAX_FILES = 5
 
 def files_to_try(item: dict) -> tuple[list[dict], list[dict], list[dict]]:
     """(tried, past the cap, refused): the files this proof asks for, in
-    Monomi's order. A file whose URL doesn't name the path's own host, or
-    whose kind Monomi doesn't check, is refused and never sent: Akashi asks
+    MONOMI's order. A file whose URL doesn't name the path's own host, or
+    whose kind MONOMI doesn't check, is refused and never sent: AKASHI asks
     only for what the plan shows, on the host the plan names. The plan and
     the proof both use this, so what a person approves is what is sent."""
     t = item.get("targets") or {}
@@ -65,7 +65,7 @@ def files_to_try(item: dict) -> tuple[list[dict], list[dict], list[dict]]:
         if not host or real != host:
             refused.append({**f, "why": f"its URL doesn't point at {host or 'the path host'}"})
         elif kind not in content.CHECKS:
-            refused.append({**f, "why": f"{kind!r} isn't a file kind Monomi checks"})
+            refused.append({**f, "why": f"{kind!r} isn't a file kind MONOMI checks"})
         else:
             usable.append(f)
     return usable[:MAX_FILES], usable[MAX_FILES:], refused
@@ -79,7 +79,7 @@ def _combine(host: str, results: list, extra: list, refused: list) -> tuple[str,
                 f"({len(served)} of {len(results)} file{'s' if len(results) != 1 else ''} asked)")
     if results and all(r["result"] == content.GONE for _, r in results) and not extra and not refused:
         return (RULED_OUT, f"{host} no longer serves any of the {len(results)} file"
-                f"{'s' if len(results) != 1 else ''} Monomi found")
+                f"{'s' if len(results) != 1 else ''} MONOMI found")
     unclear = [f["path"] for f, r in results if r["result"] != content.GONE]
     bits = []
     if unclear:

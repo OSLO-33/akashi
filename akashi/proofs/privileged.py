@@ -23,7 +23,7 @@ The requests, in order (the plan prints these before the yes):
 Then:
 
   actor gets 200 and the SAME response the privileged account got (compared by
-      a body hash, so Akashi keeps no copy), AND the anonymous request was
+      a body hash, so AKASHI keeps no copy), AND the anonymous request was
       refused                                     -> CONFIRMED: the actor
       reached a function its role shouldn't have.
   actor gets 401 / 403 / 404                      -> RULED_OUT: the endpoint

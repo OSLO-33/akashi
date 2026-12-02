@@ -1,4 +1,4 @@
-"""Reading and validating a saved Monomi scan."""
+"""Reading and validating a saved MONOMI scan."""
 
 import json
 
@@ -23,7 +23,7 @@ def test_load_scan_errors_are_clear(tmp_path):
         load_scan(str(bad))
     arr = tmp_path / "arr.json"
     arr.write_text("[1, 2, 3]", encoding="utf-8")
-    with pytest.raises(ScanError, match="isn't a Monomi scan"):
+    with pytest.raises(ScanError, match="isn't a MONOMI scan"):
         load_scan(str(arr))
 
 

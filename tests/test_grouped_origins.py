@@ -1,4 +1,4 @@
-"""One around-the-CDN lead with several origins (v0.4.0, mønømi v1.24): what
+"""One around-the-CDN lead with several origins (v0.4.0, MONOMI v1.24): what
 the plan lists, what is sent, how the verdicts combine, and the lead key.
 Driven by a fake sender: no request is ever made."""
 
@@ -40,7 +40,7 @@ def _sender(answers):
     return send
 
 
-def test_mønømi_groups_the_origins_into_one_lead(tmp_path):
+def test_monomi_groups_the_origins_into_one_lead(tmp_path):
     lead = _lead(tmp_path)
     assert [o["ip"] for o in lead["targets"]["origins"]] == ["203.0.113.10", "203.0.113.11", "203.0.113.12"]
 
@@ -109,7 +109,7 @@ def test_the_lead_key_survives_origin_ips_changing(tmp_path):
 
 
 def test_an_older_one_origin_lead_still_works(tmp_path):
-    # Before mønømi v1.24: no "origins", one IP per lead
+    # Before MONOMI v1.24: no "origins", one IP per lead
     lead = _lead(tmp_path)
     old = json.loads(json.dumps(lead))
     old["targets"] = {"hosts": ["api1.origins.test"], "ips": ["203.0.113.11"],

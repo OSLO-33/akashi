@@ -1,5 +1,5 @@
 """
-Akashi as a library (v0.2): what the s33k pipeline (`s33k vet`) calls.
+AKASHI as a library (v0.2): what the s33k pipeline (`s33k vet`) calls.
 
 Three functions, all quiet (they print nothing). They use the same scope
 loading, plan and proofs as the `akashi` command, so the two can't drift:
@@ -54,12 +54,12 @@ def _unhandled(scan: dict) -> list:
 
 
 def plan(scan_path: str, scope_path: str | None = None) -> dict:
-    """What Akashi would check for each lead. Sends nothing.
+    """What AKASHI would check for each lead. Sends nothing.
 
     Returns the header (akashi_version, api_version, target, monomi_version)
     plus "scope" {"loaded", "problem"}, "steps" (one per provable lead: id,
     rule, where, kind, summary, looks_up, requests, ready, blocked, active)
-    and "unhandled" (leads Akashi can't prove yet, so none is dropped
+    and "unhandled" (leads AKASHI can't prove yet, so none is dropped
     silently). Raises akashi.scan.ScanError for a scan it can't use.
     """
     scan = load_scan(scan_path)

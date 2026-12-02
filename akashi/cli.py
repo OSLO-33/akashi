@@ -1,6 +1,6 @@
 """
-Akashi's command line: `plan` reads a saved Monomi scan and prints what
-Akashi would check to prove each lead (it sends nothing and changes nothing),
+AKASHI's command line: `plan` reads a saved MONOMI scan and prints what
+AKASHI would check to prove each lead (it sends nothing and changes nothing),
 `verify` runs those checks after a typed yes, and `recheck` re-runs a
 confirmed lead after the fix to see if it's closed.
 """
@@ -33,7 +33,7 @@ def _load_scope(path: str):
 
 def _load_research(path: str):
     """(Research or None, problem text or None). Optional: without it, active
-    requests just carry the Akashi User-Agent and no research header."""
+    requests just carry the AKASHI User-Agent and no research header."""
     if not path:
         return None, None
     try:
@@ -43,11 +43,11 @@ def _load_research(path: str):
 
 
 def _print_unhandled(scan):
-    """Name the leads Akashi can't prove yet, so none is dropped silently."""
+    """Name the leads AKASHI can't prove yet, so none is dropped silently."""
     left = unhandled(scan)
     if not left:
         return
-    print("Not handled yet (Akashi proves " + ", ".join(PROVABLE) + "):")
+    print("Not handled yet (AKASHI proves " + ", ".join(PROVABLE) + "):")
     for item in left:
         rule = item.get("rule", "?")
         print(f"  [{item.get('id', '?')}] {rule}  ({item.get('where', 'lead')})")
@@ -85,9 +85,9 @@ def _print_plan(scan, version, scope, scope_problem, steps, footer=PLAN_FOOTER):
         # Two different situations, so two different lines: a clean scan, or
         # leads that are only of types Akashi doesn't prove yet (listed next).
         if any(True for _ in all_items(scan)):
-            print("No leads Akashi can prove yet in this scan (listed below).")
+            print("No leads AKASHI can prove yet in this scan (listed below).")
         else:
-            print("Monomi found no leads in this scan: nothing to verify.")
+            print("MONOMI found no leads in this scan: nothing to verify.")
         return
 
     active_ready = active_blocked = passive = 0
@@ -124,7 +124,7 @@ def cmd_plan(args) -> int:
         scan = load_scan(args.scan)
         version = scan_version(scan)
     except ScanError as e:
-        print(f"akashi: {e}", file=sys.stderr)
+        print(f"AKASHI: {e}", file=sys.stderr)
         return 2
     scope, scope_problem = _load_scope(args.scope)
     steps = plan.build(provable(scan), scope)
@@ -146,7 +146,7 @@ def cmd_verify(args) -> int:
         scan = load_scan(args.scan)
         version = scan_version(scan)
     except ScanError as e:
-        print(f"akashi: {e}", file=sys.stderr)
+        print(f"AKASHI: {e}", file=sys.stderr)
         return 2
     scope, scope_problem = _load_scope(args.scope)
     research, research_problem = _load_research(args.research)
@@ -237,7 +237,7 @@ def cmd_recheck(args) -> int:
         scan = load_scan(args.scan)
         version = scan_version(scan)
     except ScanError as e:
-        print(f"akashi: {e}", file=sys.stderr)
+        print(f"AKASHI: {e}", file=sys.stderr)
         return 2
     scope, scope_problem = _load_scope(args.scope)
     research, research_problem = _load_research(args.research)
@@ -251,7 +251,7 @@ def cmd_recheck(args) -> int:
                if (state.latest(target, it.get("rule"), it.get("id"), lead_key(it)) or {})
                .get("status") == "confirmed"]
 
-    print(f"Akashi re-check for {target}  (from Monomi {'.'.join(map(str, version))})")
+    print(f"AKASHI re-check for {target}  (from Monomi {'.'.join(map(str, version))})")
     if not pending:
         print("No confirmed leads to re-check. Run `akashi verify` first, apply a fix, "
               "then re-check.")
@@ -306,24 +306,24 @@ def cmd_recheck(args) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="akashi", description="OSLO33 / akashi - prove Monomi's leads, then fix and re-check")
+        prog="akashi", description="OSLO33 / AKASHI - prove MONOMI's leads, then fix and re-check")
     parser.add_argument("--version", action="version", version=f"akashi {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("plan", help="show what would be checked to prove a scan's leads; send nothing")
-    p.add_argument("scan", help="a saved Monomi scan (monomi --json ...), v1.15.0 or newer")
-    p.add_argument("--scope", help="scope file (same format as Monomi's): active checks stay inside it")
+    p.add_argument("scan", help="a saved MONOMI scan (monomi --json ...), v1.15.0 or newer")
+    p.add_argument("--scope", help="scope file (same format as MONOMI's): active checks stay inside it")
     p.set_defaults(func=cmd_plan)
 
     v = sub.add_parser("verify", help="run the checks after a typed yes (active ones need scope)")
-    v.add_argument("scan", help="a saved Monomi scan, v1.15.0 or newer")
-    v.add_argument("--scope", help="scope file (same format as Monomi's): active checks stay inside it")
+    v.add_argument("scan", help="a saved MONOMI scan, v1.15.0 or newer")
+    v.add_argument("--scope", help="scope file (same format as MONOMI's): active checks stay inside it")
     v.add_argument("--research", help="research-header file (Name: value per line); sent on active requests")
     v.set_defaults(func=cmd_verify)
 
     r = sub.add_parser("recheck", help="re-run the checks for leads confirmed before, to see if the fix closed them")
-    r.add_argument("scan", help="the Monomi scan you verified, v1.15.0 or newer")
-    r.add_argument("--scope", help="scope file (same format as Monomi's)")
+    r.add_argument("scan", help="the MONOMI scan you verified, v1.15.0 or newer")
+    r.add_argument("--scope", help="scope file (same format as MONOMI's)")
     r.add_argument("--research", help="research-header file (Name: value per line); sent on active requests")
     r.set_defaults(func=cmd_recheck)
 

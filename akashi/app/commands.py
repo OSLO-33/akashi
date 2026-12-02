@@ -111,7 +111,7 @@ def cmd_plan(args) -> int:
     try:
         case = case_mod.load(args.case)
     except case_mod.CaseError as e:
-        print(f"akashi: {e}")
+        print(f"AKASHI: {e}")
         return 2
     for line in _plan_lines(case):
         print(line)
@@ -126,7 +126,7 @@ def cmd_verify(args) -> int:
         case, scope, research = _load_case_scope_research(args, need_scope=True)
         passwords = creds_mod.load(args.creds, case.accounts)
     except (case_mod.CaseError, creds_mod.CredsError) as e:
-        print(f"akashi: {e}")
+        print(f"AKASHI: {e}")
         return 2
 
     for line in _plan_lines(case):
@@ -156,12 +156,12 @@ def cmd_recheck(args) -> int:
         case, scope, research = _load_case_scope_research(args, need_scope=True)
         passwords = creds_mod.load(args.creds, case.accounts)
     except (case_mod.CaseError, creds_mod.CredsError) as e:
-        print(f"akashi: {e}")
+        print(f"AKASHI: {e}")
         return 2
 
     before = state.latest(case.host, case.type, "A1", _key(case))
     if not before or before.get("status") != CONFIRMED:
-        print(f"akashi: no confirmed finding to re-check for {case.resource} "
+        print(f"AKASHI: no confirmed finding to re-check for {case.resource} "
               f"on {case.host}. Run `akashi app verify` first.")
         return 2
 
@@ -185,7 +185,7 @@ def cmd_recheck(args) -> int:
 
 
 def register(sub) -> None:
-    """Add the `app` subcommand group to akashi's parser."""
+    """Add the `app` subcommand group to AKASHI's parser."""
     app = sub.add_parser("app", help="prove application-logic flaws (access control, milestone 1)")
     app_sub = app.add_subparsers(dest="app_command", required=True)
 

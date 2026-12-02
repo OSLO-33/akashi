@@ -1,9 +1,9 @@
 """
 Read and check an app-logic case file.
 
-A case file is how a person tells Akashi about one suspected application flaw
+A case file is how a person tells AKASHI about one suspected application flaw
 to prove. It is deliberately narrow: one check type, one resource, named
-accounts. Akashi never widens it — it proves exactly what the file says and
+accounts. AKASHI never widens it — it proves exactly what the file says and
 stops. Keeping the input this tight is what makes "stop at proof" real: there
 is no id range to walk and no pattern to expand, because the file can't hold
 one.
@@ -37,7 +37,7 @@ feed or a member directory:
 
     listed_in = ["/api/posts/recent"]
 
-When the actor can read the owner's object, Akashi GETs these as the actor
+When the actor can read the owner's object, AKASHI GETs these as the actor
 first. If the app itself lists that object for the actor (under the
 object's own "id" or "uuid", not a reference to it in some other field),
 it is shared by design and ruled out, not called a bug. GETs only, the
@@ -149,7 +149,7 @@ def _loopback_problem(host: str) -> str | None:
 
 def _check_base(base: str) -> tuple[str, str]:
     """(base, host). HTTPS only, a host, and no path/query/fragment, so the
-    only path Akashi ever requests is the resource (and the login path).
+    only path AKASHI ever requests is the resource (and the login path).
 
     Since v0.5.1 the host must be one clear host: no "@" (a login inside the
     URL) and no backslash, and the host requests will really connect to must
@@ -199,7 +199,7 @@ def load(path: str) -> Case:
 
     ctype = _str(data, "type")
     if ctype not in TYPES:
-        raise CaseError(f"unknown case type {ctype!r} (Akashi knows: {', '.join(TYPES)})")
+        raise CaseError(f"unknown case type {ctype!r} (AKASHI knows: {', '.join(TYPES)})")
 
     base, host = _check_base(_str(data, "base"))
     resource = _check_path(_str(data, "resource"), "resource")

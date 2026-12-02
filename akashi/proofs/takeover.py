@@ -1,9 +1,9 @@
 """
 Prove a subdomain-takeover lead, passively.
 
-Monomi flags these when a hostname's CNAME points at a service name that no
+MONOMI flags these when a hostname's CNAME points at a service name that no
 longer exists in DNS (NXDOMAIN) on a service known to let deleted names be
-re-registered. Scans can be days old, so Akashi re-checks the same two facts
+re-registered. Scans can be days old, so AKASHI re-checks the same two facts
 right now:
 
   1. the hostname still points at that same CNAME target, and
@@ -66,7 +66,7 @@ def prove(item: dict) -> Verdict:
         if status == registry.REGISTERED:
             return Verdict(item["id"], rule, RULED_OUT,
                            f"{host} dangles at {cname}, but {domain} is registered, so it can't be "
-                           "claimed by registering the domain; the service isn't one Monomi knows lets "
+                           "claimed by registering the domain; the service isn't one MONOMI knows lets "
                            "deleted names be claimed again", ev, now)
         if status == registry.NOT_FOUND:
             return Verdict(item["id"], rule, INCONCLUSIVE,

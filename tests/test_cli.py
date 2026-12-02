@@ -65,8 +65,8 @@ def test_unhandled_line_names_no_old_version(tmp_path, capsys):
     open(path, "w").write(json.dumps(scan))
     main(["plan", path])
     out = capsys.readouterr().out
-    assert "Not handled yet (Akashi proves takeover," in out and "dangling_ns" in out
-    assert "Akashi v0.1" not in out   # the old wording; "v0.1" alone is in "v0.10.0" (the banner)
+    assert "Not handled yet (AKASHI proves takeover," in out and "dangling_ns" in out
+    assert "AKASHI v0.1" not in out   # the old wording; "v0.1" alone is in "v0.10.0" (the banner)
 
 
 def test_plan_names_unhandled_leads(tmp_path, capsys):

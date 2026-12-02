@@ -1,9 +1,9 @@
 """
 Prove an email-spoofing lead, passively.
 
-Monomi flags a domain as spoofable when its DMARC policy doesn't tell receivers
-to reject mail that fails SPF/DKIM. Akashi re-runs the same SPF/DMARC/DKIM
-lookup now (Monomi's own emailauth) and compares:
+MONOMI flags a domain as spoofable when its DMARC policy doesn't tell receivers
+to reject mail that fails SPF/DKIM. AKASHI re-runs the same SPF/DMARC/DKIM
+lookup now (MONOMI's own emailauth) and compares:
 
   still "spoofable" -> the lead holds (confirmed)
   now "protected"   -> fixed since the scan (ruled out)
@@ -33,7 +33,7 @@ MAX_INCLUDES = 5
 
 
 def email_facts(result: dict) -> dict:
-    """The parts of Monomi's email check a fix needs, as plain data.
+    """The parts of MONOMI's email check a fix needs, as plain data.
 
     spf          "missing" | "present" | "multiple"
     spf_all      "-all" | "~all" | "?all" | "+all" | "redirect" | "" (no all rule)
