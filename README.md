@@ -2,13 +2,13 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/OSLO-33/akashi/main/assets/akashi-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/OSLO-33/akashi/main/assets/akashi-light.png">
-    <img src="https://raw.githubusercontent.com/OSLO-33/akashi/main/assets/akashi-banner.png" alt="AKASHI by OSLO33" width="357">
+    <img src="https://raw.githubusercontent.com/OSLO-33/akashi/main/assets/akashi-banner.png" alt="AKASHI by OSLO-33" width="357">
   </picture>
 </p>
 
 **MONOMI finds. AKASHI proves. KAIDOKU explains.**
 
-AKASHI is the third tool in the [OSLO33](https://0x41.sh) security suite. It takes
+AKASHI is the third tool in the [OSLO-33](https://0x41.sh) security suite. It takes
 a lead from a [MONOMI](https://github.com/OSLO-33/monomi) scan, confirms or rules
 it out with evidence, gives the exact fix, and re-checks it after the fix:
 **prove, fix, re-check.**
@@ -37,7 +37,7 @@ out not to exist. AKASHI is built the other way around.
 - **A fix isn't done until it's re-checked.** `recheck` runs the same check
   again and records fixed, still open, or unclear.
 
-> Status: **v0.10.2.** The full **prove, fix, re-check** loop is built: `plan`
+> Status: **v0.10.3.** The full **prove, fix, re-check** loop is built: `plan`
 > (show what would be checked, send nothing), `verify` (run the checks after a
 > typed yes), and `recheck` (re-run a confirmed lead after you fix it, to prove
 > it's closed). The passive checks (the takeover re-check over DNS, the registry
@@ -149,6 +149,7 @@ out not to exist. AKASHI is built the other way around.
 >
 > v0.10.1: the tool names are written MONOMI, AKASHI and KAIDOKU everywhere they're shown, and the banner reads `by OSLO-33`. Pins MONOMI v1.33.1 (the same change). Commands, proofs, verdicts and every `akashi.api` field are unchanged.
 > v0.10.2: the names v0.10.1 missed (`AKASHI plan for ... (from MONOMI ...)`, the old-scan message and a README line). Pins MONOMI v1.33.2. Display text only.
+> v0.10.3: the company is written OSLO-33 (was OSLO33). Pins MONOMI v1.33.3. Display text only.
 
 > v0.8.0, from the first gym baseline (crAPI and Juice Shop; 2 of 4 known bugs proven, 0 false alarms): three gaps closed in the access check. (1) A login token nested in the answer is read: `token_field = "authentication.token"` (Juice Shop). (2) When the no-login request gets the owner's data, and that answer names the owner's login **email**, it's confirmed as missing authentication (reason `no_login`) instead of "public"; a username never counts, since usernames are often public by design, and a page without the owner's email stays "public". (3) Another account refused with any 4xx but 408/429, with an answer that differs from the owner's and doesn't name the owner, is ruled out with the status named (Juice Shop answers 400). The privileged-function check reads nested tokens too.
 
@@ -283,10 +284,10 @@ an active proof an agent asked for and a person approved in a terminal
 
 ## Licensing
 
-Copyright (c) 2026 OSLO33.
+Copyright (c) 2026 OSLO-33.
 
 From v0.6.1 on, AKASHI is licensed under the **GNU Affero General Public License v3.0 only** (AGPL-3.0-only); see [LICENSE](LICENSE). Versions before v0.6.1 were released under the MIT License and stay under it.
 
 In short: you can use, study, change and share it. If you share a changed version, or run one as a network service other people use, you must make its source available to them under the same license. This is a summary; the LICENSE text is what counts.
 
-Outside contributions need a contributor license agreement (CLA), so OSLO33 can keep licensing the project as a whole. Open an issue and ask before sending a pull request.
+Outside contributions need a contributor license agreement (CLA), so OSLO-33 can keep licensing the project as a whole. Open an issue and ask before sending a pull request.
