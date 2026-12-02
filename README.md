@@ -37,7 +37,7 @@ out not to exist. AKASHI is built the other way around.
 - **A fix isn't done until it's re-checked.** `recheck` runs the same check
   again and records fixed, still open, or unclear.
 
-> Status: **v0.10.3.** The full **prove, fix, re-check** loop is built: `plan`
+> Status: **v0.10.4.** The full **prove, fix, re-check** loop is built: `plan`
 > (show what would be checked, send nothing), `verify` (run the checks after a
 > typed yes), and `recheck` (re-run a confirmed lead after you fix it, to prove
 > it's closed). The passive checks (the takeover re-check over DNS, the registry
@@ -150,6 +150,7 @@ out not to exist. AKASHI is built the other way around.
 > v0.10.1: the tool names are written MONOMI, AKASHI and KAIDOKU everywhere they're shown, and the banner reads `by OSLO-33`. Pins MONOMI v1.33.1 (the same change). Commands, proofs, verdicts and every `akashi.api` field are unchanged.
 > v0.10.2: the names v0.10.1 missed (`AKASHI plan for ... (from MONOMI ...)`, the old-scan message and a README line). Pins MONOMI v1.33.2. Display text only.
 > v0.10.3: the company is written OSLO-33 (was OSLO33). Pins MONOMI v1.33.3. Display text only.
+> v0.10.4: pins MONOMI v1.34.0 (its `--ai` can use any OpenAI-compatible endpoint). Nothing AKASHI proves, plans or records changes.
 
 > v0.8.0, from the first gym baseline (crAPI and Juice Shop; 2 of 4 known bugs proven, 0 false alarms): three gaps closed in the access check. (1) A login token nested in the answer is read: `token_field = "authentication.token"` (Juice Shop). (2) When the no-login request gets the owner's data, and that answer names the owner's login **email**, it's confirmed as missing authentication (reason `no_login`) instead of "public"; a username never counts, since usernames are often public by design, and a page without the owner's email stays "public". (3) Another account refused with any 4xx but 408/429, with an answer that differs from the owner's and doesn't name the owner, is ruled out with the status named (Juice Shop answers 400). The privileged-function check reads nested tokens too.
 
