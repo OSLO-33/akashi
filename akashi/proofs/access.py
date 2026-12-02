@@ -34,6 +34,14 @@ Then:
       read the owner's data with no login at all (v0.8.0, reason "no_login").
       Only an email counts: a username often appears on public pages by
       design, an account's email shouldn't.
+  an answer (with no login, or to the actor) holds the owner's own
+      password                                      -> CONFIRMED, whoever can
+      read it (v0.11.0, reason "secret_exposed": a debug dump is the same for
+      everyone, so "public" never hides it). Matched in memory only, never
+      logged or kept, and only for passwords of 8+ characters.
+  no object id in the path, and the actor gets 200 with an answer that names
+      the actor and not the owner                   -> RULED_OUT (v0.11.0,
+      reason "own_data"): a /me-style endpoint serving each account itself.
   anything else (a login failed, an unexpected status, the owner baseline
       wasn't 200, the resource was public)          -> INCONCLUSIVE, the safe
       default, with the reason.
@@ -71,6 +79,9 @@ REFUSING_STATUS = {401, 403, 404}
 NOT_A_REFUSAL = {408, 429}   # a timeout or a rate limit says nothing about access (v0.8.0)
 NO_LOGIN = "no_login"        # reason code: the owner's data is served with no login (v0.8.0)
 SHARED = "shared_by_design"  # reason code: the app itself lists the object for the actor (v0.9.0)
+SECRET_EXPOSED = "secret_exposed"   # reason code: an answer holds the owner's password (v0.11.0)
+OWN_DATA = "own_data"        # reason code: a /me-style endpoint gives each account itself (v0.11.0)
+MIN_SECRET = 8               # shorter passwords aren't searched for: too likely to match by chance
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
 _CODE = re.compile(r"[A-Za-z0-9_-]{8,}")
 
@@ -127,6 +138,27 @@ def _names(body: str, login: str) -> bool:
     """Does this answer contain the account's login? Case-insensitive, whole
     value (not inside a longer name)."""
     return bool(login) and re.search(rf"(?<![\w.+-]){re.escape(login)}(?![\w-])(?!\.\w)", body or "", re.I) is not None
+
+
+def _holds_secret(body: str, secret: str) -> bool:
+    """Does this answer contain the secret (the owner's password) as a whole
+    value? Checked in memory only; the secret is never logged or returned."""
+    return (len(secret or "") >= MIN_SECRET
+            and re.search(rf"(?<!\w){re.escape(secret)}(?!\w)", body or "") is not None)
+
+
+def _password_leak(item, case, who: str, ev, now) -> Verdict:
+    """CONFIRMED: an answer `who` got holds the owner's own password (v0.11.0)."""
+    ev.append(f"the answer {who} got holds {case.owner}'s own password "
+              "(matched in memory; the password is never logged or kept)")
+    return Verdict(item["id"], "access_between_accounts", CONFIRMED,
+                   f"{who} gets {case.owner}'s own password at {case.resource} — "
+                   "sensitive data exposed", ev, now,
+                   fix=[f"stop {case.resource} from returning passwords (remove it if it's a debug "
+                        "endpoint), server-side",
+                        "store passwords only as salted hashes, so no endpoint can ever return one",
+                        "treat every password this endpoint served as known: have those accounts change it"],
+                   owner="app / backend developer", reason=SECRET_EXPOSED)
 
 
 def _is_email(login: str) -> bool:
@@ -282,6 +314,8 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
     # the answer holds the owner's own email: then anyone can read their data.
     anon = get(None)
     ev.append(f"no login GET {case.resource}: {anon.status or anon.error}")
+    if anon.status == 200 and _holds_secret(anon.body, passwords.get(case.owner, "")):
+        return _password_leak(item, case, "anyone, with no login,", ev, now)
     if anon.status == 200 and _is_email(case.owner) and _names(anon.body, case.owner):
         ev.append(f"the answer with no login names {case.owner}, the owner's own login; "
                   "no copy of the data is kept")
@@ -304,6 +338,8 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
                              ev + [f"login {case.actor}: {actor_login_status}"], now)
     actor_resp = get(actor_auth)
     ev.append(f"actor {case.actor} GET {case.resource}: {actor_resp.status or actor_resp.error}")
+    if actor_resp.status == 200 and _holds_secret(actor_resp.body, passwords.get(case.owner, "")):
+        return _password_leak(item, case, case.actor, ev, now)   # never shared by design
 
     if actor_resp.status == 200 and _fingerprint(actor_resp.body) == owner_fp:
         ev.append("the actor received the same resource the owner did "
@@ -339,6 +375,14 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
         return Verdict(item["id"], "access_between_accounts", RULED_OUT,
                        f"{case.actor} is refused {case.resource} (status {actor_resp.status}, an error "
                        "without the owner's data); access control is enforced", ev, now)
+    if (actor_resp.status == 200 and _object_id(case.resource) is None
+            and _fingerprint(actor_resp.body) != owner_fp
+            and _names(actor_resp.body, case.actor) and not _names(actor_resp.body, case.owner)):
+        ev.append(f"no object id in {case.resource}, and the actor's answer names {case.actor}, "
+                  f"not {case.owner}")
+        return Verdict(item["id"], "access_between_accounts", RULED_OUT,
+                       f"{case.actor} gets its own data at {case.resource}, not {case.owner}'s: "
+                       "the endpoint serves each account itself", ev, now, reason=OWN_DATA)
     return _inconclusive(item, f"{case.actor} got an unexpected result "
                          f"(status {actor_resp.status or actor_resp.error}); can't say either way",
                          ev, now)

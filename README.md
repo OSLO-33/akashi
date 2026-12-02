@@ -37,7 +37,7 @@ out not to exist. AKASHI is built the other way around.
 - **A fix isn't done until it's re-checked.** `recheck` runs the same check
   again and records fixed, still open, or unclear.
 
-> Status: **v0.10.4.** The full **prove, fix, re-check** loop is built: `plan`
+> Status: **v0.11.0.** The full **prove, fix, re-check** loop is built: `plan`
 > (show what would be checked, send nothing), `verify` (run the checks after a
 > typed yes), and `recheck` (re-run a confirmed lead after you fix it, to prove
 > it's closed). The passive checks (the takeover re-check over DNS, the registry
@@ -151,6 +151,8 @@ out not to exist. AKASHI is built the other way around.
 > v0.10.2: the names v0.10.1 missed (`AKASHI plan for ... (from MONOMI ...)`, the old-scan message and a README line). Pins MONOMI v1.33.2. Display text only.
 > v0.10.3: the company is written OSLO-33 (was OSLO33). Pins MONOMI v1.33.3. Display text only.
 > v0.10.4: pins MONOMI v1.34.0 (its `--ai` can use any OpenAI-compatible endpoint). Nothing AKASHI proves, plans or records changes.
+>
+> v0.11.0, from the first unseen lab (VAmPI: 1 of 2 known bugs proven, 0 false alarms, before any change): two gaps closed in the access check. (1) **A leaked password is always a finding.** When an answer, with no login or to the actor, holds the owner's own password as a whole value, it's confirmed (reason `secret_exposed`) whoever can read it: VAmPI's `/users/v1/_debug` gives every user's password to anyone, the same answer for everyone, which used to read as "public". The password is matched in memory only, never logged or kept, and only passwords of 8+ characters are searched for (a short one could match by chance). Like every check, it reads the first 4 KB of an answer. (2) **A `/me`-style endpoint is ruled out.** With no object id in the path, an actor answer that names the actor and not the owner means the endpoint serves each account itself (reason `own_data`), not an unclear result. A path with an object id never gets this.
 
 > v0.8.0, from the first gym baseline (crAPI and Juice Shop; 2 of 4 known bugs proven, 0 false alarms): three gaps closed in the access check. (1) A login token nested in the answer is read: `token_field = "authentication.token"` (Juice Shop). (2) When the no-login request gets the owner's data, and that answer names the owner's login **email**, it's confirmed as missing authentication (reason `no_login`) instead of "public"; a username never counts, since usernames are often public by design, and a page without the owner's email stays "public". (3) Another account refused with any 4xx but 408/429, with an answer that differs from the owner's and doesn't name the owner, is ruled out with the status named (Juice Shop answers 400). The privileged-function check reads nested tokens too.
 

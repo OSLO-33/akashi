@@ -618,3 +618,87 @@ def test_the_plan_shows_the_listed_paths_before_any_yes(tmp_path):
     lines = commands._plan_lines(c)
     assert any("GET  https://app.41xlab.test/api/notes/recent" in ln and "shared by design" in ln for ln in lines)
     assert lines[-1].startswith("  6 requests at most, GET only to the resource and the listed paths")
+
+
+# --- v0.11.0: from the unseen VAmPI lab -----------------------------------------
+# VAmPI logs in by username; its /users/v1/_debug hands every user's password to
+# anyone, the same answer for everyone, and /me gives each account itself.
+
+PW_A, PW_B = "gym-a-Lab-pw-2026", "gym-b-Lab-pw-2026"
+
+
+def vampi_item(resource, pw_a=PW_A):
+    login = case_mod.Login("/users/v1/login", user_field="username", token_field="auth_token")
+    c = case_mod.Case("access_between_accounts", "https://vampi.gym.test", "vampi.gym.test", resource,
+                      "gym-a", "gym-b", login)
+    return {"id": "V1", "targets": {"case": c, "passwords": {"gym-a": pw_a, "gym-b": PW_B}}}
+
+
+def run_vampi(resource, responses, pw_a=PW_A):
+    send, calls = sender(list(responses))
+    v = access.prove(vampi_item(resource, pw_a), scope=Scope(), send=send, sleep=lambda s: None)
+    return v, calls
+
+
+def debug_dump(pw_a=PW_A):
+    return json.dumps({"users": [{"username": "name1", "password": "pass1", "email": "mail1@mail.com"},
+                                 {"username": "gym-a", "password": pw_a, "email": "gym-a@vampi-lab"},
+                                 {"username": "gym-b", "password": PW_B, "email": "gym-b@vampi-lab"}]})
+
+
+def test_a_dump_of_every_password_is_confirmed_even_though_its_the_same_for_everyone():
+    v, calls = run_vampi("/users/v1/_debug", [F(200, '{"auth_token": "OWN"}'), F(200, debug_dump()),
+                                              F(200, debug_dump())])
+    assert v.status == CONFIRMED and v.reason == access.SECRET_EXPOSED
+    assert v.headline == ("anyone, with no login, gets gym-a's own password at /users/v1/_debug — "
+                          "sensitive data exposed")
+    assert len(calls) == 3                                       # stops there: B isn't needed
+    assert PW_A not in json.dumps(v.__dict__, default=str)       # never logged or kept
+    assert any("salted hashes" in step for step in v.fix)
+
+
+def test_a_short_password_is_never_searched_for():
+    # "pass1" is 5 characters: too likely to match by chance, so the dump reads as public
+    v, _ = run_vampi("/users/v1/_debug", [F(200, '{"auth_token": "OWN"}'), F(200, debug_dump("pass1")),
+                                          F(200, debug_dump("pass1"))], pw_a="pass1")
+    assert v.status == INCONCLUSIVE and "public resource" in v.headline
+
+
+@pytest.mark.parametrize("body, found", [
+    (f'{{"password": "{PW_A}"}}', True), (f"pw={PW_A}&x=1", True),
+    (f'{{"password": "x{PW_A}"}}', False), (f'{{"password": "{PW_A}9"}}', False), ('{"password": ""}', False)])
+def test_the_password_is_matched_whole(body, found):
+    assert access._holds_secret(body, PW_A) is found
+
+
+def test_the_actor_getting_the_owners_password_is_confirmed_even_when_the_answers_differ():
+    mine = json.dumps({"username": "gym-a", "secret": "x"})
+    theirs = json.dumps({"username": "gym-a", "password": PW_A, "viewer": "gym-b"})
+    v, _ = run_vampi("/users/v1/gym-a", [F(200, '{"auth_token": "OWN"}'), F(200, mine), F(401, ""),
+                                         F(200, '{"auth_token": "ACT"}'), F(200, theirs)])
+    assert v.status == CONFIRMED and v.reason == access.SECRET_EXPOSED and v.headline.startswith("gym-b gets")
+
+
+ME_A = json.dumps({"status": "success", "data": {"username": "gym-a", "email": "gym-a@vampi-lab", "admin": False}})
+ME_B = json.dumps({"status": "success", "data": {"username": "gym-b", "email": "gym-b@vampi-lab", "admin": False}})
+
+
+def test_a_me_endpoint_giving_each_account_itself_is_ruled_out():
+    v, _ = run_vampi("/me", [F(200, '{"auth_token": "OWN"}'), F(200, ME_A), F(401, "{}"),
+                             F(200, '{"auth_token": "ACT"}'), F(200, ME_B)])
+    assert v.status == RULED_OUT and v.reason == access.OWN_DATA
+    assert v.headline == "gym-b gets its own data at /me, not gym-a's: the endpoint serves each account itself"
+
+
+def test_an_answer_naming_both_accounts_stays_unclear():
+    both = json.dumps({"data": {"username": "gym-b", "friend": "gym-a"}})
+    v, _ = run_vampi("/me", [F(200, '{"auth_token": "OWN"}'), F(200, ME_A), F(401, "{}"),
+                             F(200, '{"auth_token": "ACT"}'), F(200, both)])
+    assert v.status == INCONCLUSIVE
+
+
+def test_own_data_is_never_assumed_on_a_path_with_an_object_id():
+    # /api/notes/2 names an object: B getting a different answer there isn't "its own data"
+    v, _ = run_vampi("/api/notes/2", [F(200, '{"auth_token": "OWN"}'), F(200, ME_A), F(401, "{}"),
+                                      F(200, '{"auth_token": "ACT"}'), F(200, ME_B)])
+    assert v.status == INCONCLUSIVE
