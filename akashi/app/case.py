@@ -53,6 +53,18 @@ How the login keeps you signed in is set by `login.session` (v0.5.0):
   "cookie" the login sets a session cookie (`Set-Cookie`), sent back as
            `Cookie: ...` on every later request, the way a browser does.
            This is how most web apps (not just JSON APIs) keep a session.
+  "recorded" (v0.12.0) no login at all: each account's session (a bearer
+           token or a cookie) was recorded from the person's own browser and
+           sits in the creds file instead of a password. Real sites put
+           CAPTCHAs, 2FA and lockouts in front of a scripted login; a
+           recorded session goes around none of them, it is simply the
+           person's own signed-in browser. `check` names a path any signed-in
+           account can read (a /me or settings page): AKASHI GETs it first as
+           each account, and a session that isn't answered 200 there has
+           expired, so the check stops as inconclusive instead of reading a
+           refusal as "access control works".
+
+               login = { session = "recorded", check = "/api/me" }
 
 `base` fixes the host; `resource` is one path under it. It must be https://,
 with one exception (v0.7.6): a practice lab on this machine, such as crAPI or
@@ -85,16 +97,18 @@ class CaseError(ValueError):
     """The case file can't be used; the message says why. Nothing ran."""
 
 
-SESSIONS = ("token", "cookie")
+SESSIONS = ("token", "cookie", "recorded")
+RECORDED_KEYS = {"session", "check"}   # a recorded session never logs in, so nothing else
 
 
 @dataclass(frozen=True)
 class Login:
-    path: str
+    path: str | None          # the login path; None for a recorded session (v0.12.0)
     user_field: str = "username"
     password_field: str = "password"
     token_field: str = "token"
-    session: str = "token"    # "token" (JSON bearer) or "cookie" (Set-Cookie)
+    session: str = "token"    # "token" (JSON bearer), "cookie" (Set-Cookie) or "recorded"
+    check: str | None = None  # recorded only: a path any signed-in account reads (session alive?)
 
 
 @dataclass(frozen=True)
@@ -114,7 +128,9 @@ class Case:
 
     @property
     def login_url(self) -> str:
-        return self.base + self.login.path
+        """Where the session step goes: the login path, or for a recorded
+        session the check path (a GET, never a POST)."""
+        return self.base + (self.login.check if self.login.session == "recorded" else self.login.path)
 
     @property
     def accounts(self) -> list:
@@ -214,6 +230,15 @@ def load(path: str) -> Case:
     session = login_raw.get("session", "token")
     if session not in SESSIONS:
         raise CaseError(f'login.session must be one of {SESSIONS} (got {session!r})')
+    if session == "recorded":
+        extra = sorted(set(login_raw) - RECORDED_KEYS)
+        if extra:
+            raise CaseError(f"a recorded session doesn't log in, so login takes only session and check "
+                            f"(remove {', '.join(extra)})")
+        login = Login(path=None, session=session, check=_check_path(_str(login_raw, "check"), "login.check"))
+        return _finish(data, ctype, base, host, resource, owner, actor, login)
+    if "check" in login_raw:
+        raise CaseError("login.check is only for session = \"recorded\"")
     login = Login(
         path=_check_path(_str(login_raw, "path"), "login.path"),
         user_field=login_raw.get("user_field", "username"),
@@ -221,6 +246,11 @@ def load(path: str) -> Case:
         token_field=login_raw.get("token_field", "token"),
         session=session,
     )
+    return _finish(data, ctype, base, host, resource, owner, actor, login)
+
+
+def _finish(data, ctype, base, host, resource, owner, actor, login) -> Case:
+    """The rest of the case (listed_in), the same for every session type."""
     listed_raw = data.get("listed_in", [])
     if not isinstance(listed_raw, list) or not all(isinstance(p, str) for p in listed_raw):
         raise CaseError("'listed_in' must be a list of paths, e.g. listed_in = [\"/api/posts/recent\"]")

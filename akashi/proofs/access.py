@@ -53,6 +53,13 @@ sends it back as `Cookie: ...` on every later request, the way a browser
 does, so the check works against ordinary session-cookie web apps and not
 only JSON-token APIs. Either way the login body is sent once, to the login
 path only, and the session credential it returns is never logged or returned.
+"recorded" (v0.12.0) sends no login at all: each account's session headers
+come from the creds file (recorded from the person's own browser), and the
+session step is one GET to the case's check path. A session that isn't
+answered 200 there has expired: the check stops as INCONCLUSIVE (reason
+"session_expired"), so an expired actor session is never read as the app
+refusing the actor. A recorded case can't find a leaked password (it holds
+none), so that check is skipped.
 
 Fail-closed on scope, like around_cdn: the host is re-checked right before any
 request, GET is only ever sent to the one resource and POST only to the login
@@ -81,6 +88,7 @@ NO_LOGIN = "no_login"        # reason code: the owner's data is served with no l
 SHARED = "shared_by_design"  # reason code: the app itself lists the object for the actor (v0.9.0)
 SECRET_EXPOSED = "secret_exposed"   # reason code: an answer holds the owner's password (v0.11.0)
 OWN_DATA = "own_data"        # reason code: a /me-style endpoint gives each account itself (v0.11.0)
+SESSION_EXPIRED = "session_expired"   # reason code: a recorded session no longer works (v0.12.0)
 MIN_SECRET = 8               # shorter passwords aren't searched for: too likely to match by chance
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
 _CODE = re.compile(r"[A-Za-z0-9_-]{8,}")
@@ -207,6 +215,18 @@ def _inconclusive(item, headline, ev, now, reason=""):
     return Verdict(item["id"], "access_between_accounts", INCONCLUSIVE, headline, ev, now, reason=reason)
 
 
+def session_gone(case, name: str, status) -> str:
+    """The headline when a recorded session no longer works (v0.12.0)."""
+    return (f"the recorded session for {name} no longer works ({case.login.check} answered "
+            f"{status}): record a new one; nothing was proven")
+
+
+def password_of(passwords: dict, name: str) -> str:
+    """The account's password, or "" for a recorded session (which holds none)."""
+    pw = passwords.get(name)
+    return pw if isinstance(pw, str) else ""
+
+
 class Session:
     """How an app-logic proof talks to the target: log in as an account, then
     GET the one resource. Scope is already checked by the caller; this class
@@ -231,6 +251,8 @@ class Session:
         are {"Authorization": "Bearer ..."} for a token login or {"Cookie": "..."}
         for a cookie session; None means no usable session came back."""
         import json
+        if self.case.login.session == "recorded":
+            return self._recorded(name)
         self._pace()
         if self.log:
             self.log(self.case.host, self.case.login_url, self.rule)  # the URL, never the body
@@ -248,6 +270,22 @@ class Session:
             token = None
         return ({"Authorization": f"Bearer {token}"} if isinstance(token, str) and token
                 else None), got.status
+
+    def _recorded(self, name: str):
+        """A recorded session (v0.12.0): no login. One GET to the check path
+        with the account's recorded headers; (headers, 200) when it's alive,
+        (None, status) when not. The headers are never logged or returned
+        anywhere but to the proof that sends them."""
+        session = self.passwords.get(name)
+        if not isinstance(session, dict) or not session:
+            return None, "no recorded session"
+        self._pace()
+        if self.log:
+            self.log(self.case.host, self.case.login_url, self.rule)
+        got = self.send("GET", self.case.login_url, {**self.base_headers, **session}, None)
+        if got.status != 200:
+            return None, got.status or got.error
+        return dict(session), 200
 
     def get(self, auth: dict | None, path: str | None = None):
         """GET the one resource, optionally signed in (auth from login()).
@@ -298,6 +336,10 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
 
     # 1-2. Baseline: the owner can read their own resource.
     owner_auth, owner_login_status = login(case.owner)
+    if owner_auth is None and case.login.session == "recorded":
+        return _inconclusive(item, session_gone(case, case.owner, owner_login_status),
+                             ev + [f"{case.owner} GET {case.login.check}: {owner_login_status}"], now,
+                             reason=SESSION_EXPIRED)
     if owner_auth is None:
         return _inconclusive(item, f"could not log in as the owner {case.owner} "
                              f"(status {owner_login_status}), so there is nothing to prove",
@@ -314,7 +356,7 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
     # the answer holds the owner's own email: then anyone can read their data.
     anon = get(None)
     ev.append(f"no login GET {case.resource}: {anon.status or anon.error}")
-    if anon.status == 200 and _holds_secret(anon.body, passwords.get(case.owner, "")):
+    if anon.status == 200 and _holds_secret(anon.body, password_of(passwords, case.owner)):
         return _password_leak(item, case, "anyone, with no login,", ev, now)
     if anon.status == 200 and _is_email(case.owner) and _names(anon.body, case.owner):
         ev.append(f"the answer with no login names {case.owner}, the owner's own login; "
@@ -332,13 +374,17 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
 
     # 4-5. The actor: can they read the owner's resource?
     actor_auth, actor_login_status = login(case.actor)
+    if actor_auth is None and case.login.session == "recorded":
+        return _inconclusive(item, session_gone(case, case.actor, actor_login_status),
+                             ev + [f"{case.actor} GET {case.login.check}: {actor_login_status}"], now,
+                             reason=SESSION_EXPIRED)
     if actor_auth is None:
         return _inconclusive(item, f"could not log in as {case.actor} "
                              f"(status {actor_login_status})",
                              ev + [f"login {case.actor}: {actor_login_status}"], now)
     actor_resp = get(actor_auth)
     ev.append(f"actor {case.actor} GET {case.resource}: {actor_resp.status or actor_resp.error}")
-    if actor_resp.status == 200 and _holds_secret(actor_resp.body, passwords.get(case.owner, "")):
+    if actor_resp.status == 200 and _holds_secret(actor_resp.body, password_of(passwords, case.owner)):
         return _password_leak(item, case, case.actor, ev, now)   # never shared by design
 
     if actor_resp.status == 200 and _fingerprint(actor_resp.body) == owner_fp:

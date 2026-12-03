@@ -56,8 +56,8 @@ RULE = "privileged_function"
 REFUSING_STATUS = access.REFUSING_STATUS   # 401 / 403 / 404: the actor being refused
 
 
-def _inconclusive(item, headline, ev, now):
-    return Verdict(item["id"], RULE, INCONCLUSIVE, headline, ev, now)
+def _inconclusive(item, headline, ev, now, reason=""):
+    return Verdict(item["id"], RULE, INCONCLUSIVE, headline, ev, now, reason=reason)
 
 
 def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) -> Verdict:
@@ -90,6 +90,10 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
 
     # 1-2. Baseline: the privileged account can use the endpoint.
     priv_auth, priv_status = http.login(priv)
+    if priv_auth is None and case.login.session == "recorded":
+        return _inconclusive(item, access.session_gone(case, priv, priv_status),
+                             ev + [f"{priv} GET {case.login.check}: {priv_status}"], now,
+                             reason=access.SESSION_EXPIRED)
     if priv_auth is None:
         return _inconclusive(item, f"could not log in as the privileged account {priv} "
                              f"(status {priv_status}), so there is nothing to prove",
@@ -111,6 +115,10 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
 
     # 4-5. The actor: a low-privilege account that should be refused.
     actor_auth, actor_status = http.login(actor)
+    if actor_auth is None and case.login.session == "recorded":
+        return _inconclusive(item, access.session_gone(case, actor, actor_status),
+                             ev + [f"{actor} GET {case.login.check}: {actor_status}"], now,
+                             reason=access.SESSION_EXPIRED)
     if actor_auth is None:
         return _inconclusive(item, f"could not log in as {actor} (status {actor_status})",
                              ev + [f"login {actor}: {actor_status}"], now)

@@ -42,6 +42,7 @@ def plan_requests(case) -> list:
     r, login = case.resource_url, case.login_url
     how = "keeps a bearer token" if case.login.session == "token" else "keeps the session cookie"
     priv = case.owner
+    recorded = case.login.session == "recorded"
     if case.type == "privileged_function":
         baseline, anon_q, actor_act = (f"{priv} uses it (baseline, must be 200)",
                                        "with no login (admin-only should refuse it)",
@@ -50,11 +51,16 @@ def plan_requests(case) -> list:
         baseline, anon_q, actor_act = (f"{priv} reads it (baseline, must be 200)",
                                        "with no login (is it simply public?)",
                                        f"{case.actor} tries to read it")
+
+    def session(name):
+        if recorded:     # v0.12.0: no login sent, the recorded session is checked instead
+            return ("GET", login, f"{name}'s recorded session still works? (no login is sent)")
+        return ("POST", login, f"log in as {name} ({how})")
     return [
-        ("POST", login, f"log in as {priv} ({how})"),
+        session(priv),
         ("GET", r, baseline),
         ("GET", r, anon_q),
-        ("POST", login, f"log in as {case.actor} ({how})"),
+        session(case.actor),
         ("GET", r, actor_act),
     ]
 
@@ -71,8 +77,10 @@ def _plan_lines(case) -> list:
     if n:
         lines += [f"  GET  {case.base}{p}      only if {case.actor} can read it: does the app itself list it "
                   f"for {case.actor}? (shared by design)" for p in case.listed_in]
+    session = ("no POST at all (recorded sessions)" if case.login.session == "recorded"
+               else "POST only to the login path")
     lines.append(f"  {5 + n if n else 5} requests at most, GET only to the resource"
-                 f"{' and the listed paths' if n else ''} and POST only to the login path, "
+                 f"{' and the listed paths' if n else ''} and {session}, "
                  "no redirects followed, 1 request/second.")
     return lines
 
@@ -124,7 +132,7 @@ def cmd_verify(args) -> int:
     from akashi.cli import _ask
     try:
         case, scope, research = _load_case_scope_research(args, need_scope=True)
-        passwords = creds_mod.load(args.creds, case.accounts)
+        passwords = creds_mod.load_for(args.creds, case)
     except (case_mod.CaseError, creds_mod.CredsError) as e:
         print(f"AKASHI: {e}")
         return 2
@@ -154,7 +162,7 @@ def cmd_verify(args) -> int:
 def cmd_recheck(args) -> int:
     try:
         case, scope, research = _load_case_scope_research(args, need_scope=True)
-        passwords = creds_mod.load(args.creds, case.accounts)
+        passwords = creds_mod.load_for(args.creds, case)
     except (case_mod.CaseError, creds_mod.CredsError) as e:
         print(f"AKASHI: {e}")
         return 2

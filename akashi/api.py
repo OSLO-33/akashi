@@ -202,7 +202,7 @@ def prove_app(case_path: str, scope_path: str, creds_path: str, kind: str = "ver
         before = state.latest(case.host, case.type, "A1", commands._key(case))
         if not before or before.get("status") != CONFIRMED:
             raise ValueError(f"no confirmed finding to re-check for {case.resource} on {case.host}")
-    passwords = creds_mod.load(creds_path, case.accounts)
+    passwords = creds_mod.load_for(creds_path, case)   # passwords, or recorded sessions (v0.12.0)
 
     with activelog.context(via=via, approval=approval):
         verdict = commands.proof_for(case)(commands._build_item(case, passwords), scope=scope,
