@@ -89,6 +89,12 @@ SHARED = "shared_by_design"  # reason code: the app itself lists the object for 
 SECRET_EXPOSED = "secret_exposed"   # reason code: an answer holds the owner's password (v0.11.0)
 OWN_DATA = "own_data"        # reason code: a /me-style endpoint gives each account itself (v0.11.0)
 SESSION_EXPIRED = "session_expired"   # reason code: a recorded session no longer works (v0.12.0)
+RATE_LIMITED = "rate_limited"         # reason code: the session check was rate limited, not refused (v0.12.1)
+BUSY_STATUS = {408, 429, 503}         # a timeout, a rate limit or an overloaded server: says nothing about a session
+# A field holding a password (v0.12.1): matched by its exact name, in one flat JSON object
+PASSWORD_FIELD = re.compile(r'"(password|passwd|pwd|pass|password_hash|passwordhash|hashed_password)"'
+                            r'\s*:\s*"([^"]+)"', re.I)
+MASKED = re.compile(r"[*x•.\-]+|(?i:redacted|hidden|null|none)")
 MIN_SECRET = 8               # shorter passwords aren't searched for: too likely to match by chance
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
 _CODE = re.compile(r"[A-Za-z0-9_-]{8,}")
@@ -155,6 +161,38 @@ def _holds_secret(body: str, secret: str) -> bool:
             and re.search(rf"(?<!\w){re.escape(secret)}(?!\w)", body or "") is not None)
 
 
+def _password_field(body: str, owner: str) -> str | None:
+    """The name of a password field in a record of the owner's, or None
+    (v0.12.1). Works with no password to search for, so a recorded session
+    (which holds none) still catches a debug dump: a flat JSON object that
+    names the owner and has a password-type field with a real value in it.
+    A masked value (****, "redacted") doesn't count. Only the field name is
+    ever returned; the value is never logged or kept."""
+    for chunk in re.finditer(r"\{[^{}]*\}", body or ""):
+        text = chunk.group(0)
+        if not _names(text, owner):
+            continue
+        for m in PASSWORD_FIELD.finditer(text):
+            if not MASKED.fullmatch(m.group(2).strip()):
+                return m.group(1)
+    return None
+
+
+def _field_leak(item, case, who: str, field: str, ev, now) -> Verdict:
+    """CONFIRMED: an answer `who` got holds a password field in the owner's
+    record (v0.12.1). Same finding and fix as _password_leak."""
+    ev.append(f"the answer {who} got holds a \"{field}\" field with a value in {case.owner}'s record "
+              "(only the field name is kept; the value is never logged or kept)")
+    return Verdict(item["id"], "access_between_accounts", CONFIRMED,
+                   f"{who} gets {case.owner}'s password field at {case.resource} — "
+                   "sensitive data exposed", ev, now,
+                   fix=[f"stop {case.resource} from returning passwords or their hashes (remove it if it's a "
+                        "debug endpoint), server-side",
+                        "store passwords only as salted hashes, so no endpoint can ever return one",
+                        "treat every password this endpoint served as known: have those accounts change it"],
+                   owner="app / backend developer", reason=SECRET_EXPOSED)
+
+
 def _password_leak(item, case, who: str, ev, now) -> Verdict:
     """CONFIRMED: an answer `who` got holds the owner's own password (v0.11.0)."""
     ev.append(f"the answer {who} got holds {case.owner}'s own password "
@@ -216,9 +254,19 @@ def _inconclusive(item, headline, ev, now, reason=""):
 
 
 def session_gone(case, name: str, status) -> str:
-    """The headline when a recorded session no longer works (v0.12.0)."""
+    """The headline when a recorded session's check isn't answered 200
+    (v0.12.0). A timeout, a 429 or a 503 is the site being busy, not the
+    session expiring (v0.12.1): try later, the session may be fine."""
+    if status in BUSY_STATUS:
+        return (f"the session check for {name} was rate limited or timed out ({case.login.check} answered "
+                f"{status}): try again later; nothing was proven")
     return (f"the recorded session for {name} no longer works ({case.login.check} answered "
             f"{status}): record a new one; nothing was proven")
+
+
+def session_reason(status) -> str:
+    """rate_limited for a busy answer, else session_expired (v0.12.1)."""
+    return RATE_LIMITED if status in BUSY_STATUS else SESSION_EXPIRED
 
 
 def password_of(passwords: dict, name: str) -> str:
@@ -339,7 +387,7 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
     if owner_auth is None and case.login.session == "recorded":
         return _inconclusive(item, session_gone(case, case.owner, owner_login_status),
                              ev + [f"{case.owner} GET {case.login.check}: {owner_login_status}"], now,
-                             reason=SESSION_EXPIRED)
+                             reason=session_reason(owner_login_status))
     if owner_auth is None:
         return _inconclusive(item, f"could not log in as the owner {case.owner} "
                              f"(status {owner_login_status}), so there is nothing to prove",
@@ -358,6 +406,9 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
     ev.append(f"no login GET {case.resource}: {anon.status or anon.error}")
     if anon.status == 200 and _holds_secret(anon.body, password_of(passwords, case.owner)):
         return _password_leak(item, case, "anyone, with no login,", ev, now)
+    field = _password_field(anon.body, case.owner) if anon.status == 200 else None
+    if field:
+        return _field_leak(item, case, "anyone, with no login,", field, ev, now)
     if anon.status == 200 and _is_email(case.owner) and _names(anon.body, case.owner):
         ev.append(f"the answer with no login names {case.owner}, the owner's own login; "
                   "no copy of the data is kept")
@@ -377,7 +428,7 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
     if actor_auth is None and case.login.session == "recorded":
         return _inconclusive(item, session_gone(case, case.actor, actor_login_status),
                              ev + [f"{case.actor} GET {case.login.check}: {actor_login_status}"], now,
-                             reason=SESSION_EXPIRED)
+                             reason=session_reason(actor_login_status))
     if actor_auth is None:
         return _inconclusive(item, f"could not log in as {case.actor} "
                              f"(status {actor_login_status})",
@@ -386,6 +437,9 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
     ev.append(f"actor {case.actor} GET {case.resource}: {actor_resp.status or actor_resp.error}")
     if actor_resp.status == 200 and _holds_secret(actor_resp.body, password_of(passwords, case.owner)):
         return _password_leak(item, case, case.actor, ev, now)   # never shared by design
+    field = _password_field(actor_resp.body, case.owner) if actor_resp.status == 200 else None
+    if field:
+        return _field_leak(item, case, case.actor, field, ev, now)   # never shared by design either
 
     if actor_resp.status == 200 and _fingerprint(actor_resp.body) == owner_fp:
         ev.append("the actor received the same resource the owner did "

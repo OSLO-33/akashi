@@ -222,3 +222,67 @@ def test_verify_runs_end_to_end_on_recorded_sessions(tmp_path, capsys, monkeypat
                      "--creds", creds_file(tmp_path)])
     out = capsys.readouterr().out
     assert code == 0 and "confirmed" in out and "BOB" not in out and "ALICE" not in out
+
+
+# --- v0.12.1: a password field, caught with no password to search for ----
+
+DUMP = json.dumps({"users": [{"username": "carol", "password": "c-secret"},
+                             {"username": "bob", "email": "bob@41xlab.test", "password": "hunter2!"}]})
+
+
+def test_a_dump_of_the_owners_password_field_is_confirmed_on_recorded_sessions():
+    # recorded sessions hold no password, yet anyone reading bob's record with
+    # its password field is still caught (VAmPI's /users/v1/_debug)
+    v, _ = run([F(200, ""), F(200, DUMP), F(200, DUMP)], resource="/users/v1/_debug")
+    assert v.status == CONFIRMED and v.reason == access.SECRET_EXPOSED
+    assert "anyone, with no login, gets bob's password field" in v.headline
+    assert "hunter2" not in json.dumps([v.headline, v.evidence, v.fix])     # the value is never kept
+
+
+def test_the_actor_getting_the_owners_password_field_is_confirmed():
+    mine = json.dumps({"username": "bob", "note": "x"})
+    theirs = json.dumps({"username": "bob", "pwd": "hunter2!", "viewer": "alice"})
+    v, _ = run([F(200, ""), F(200, mine), F(401, ""), F(200, ""), F(200, theirs)])
+    assert v.status == CONFIRMED and v.reason == access.SECRET_EXPOSED and "alice gets bob's" in v.headline
+
+
+@pytest.mark.parametrize("record", [
+    '{"username": "bob", "password": "********"}',          # masked
+    '{"username": "bob", "password": "redacted"}',
+    '{"username": "bob", "password": ""}',                  # empty
+    '{"username": "bob", "password_changed": "2026-01-01"}',  # not a password field
+    '{"username": "carol", "password": "c-secret"}',        # someone else's record only
+    '{"username": "bobby", "password": "x9x9x9x9"}',        # a longer name, not bob
+])
+def test_these_are_not_a_password_field_of_the_owner(record):
+    assert access._password_field(record, "bob") is None
+
+
+def test_a_nested_record_is_read_one_object_at_a_time():
+    assert access._password_field('{"data": {"user": {"username": "bob", "passwd": "p4ss"}}}', "bob") == "passwd"
+
+
+def test_a_public_page_without_a_password_field_is_still_just_public():
+    page = '{"username": "bob", "bio": "hi"}'
+    v, _ = run([F(200, ""), F(200, page), F(200, page)], resource="/users/v1/bob")
+    assert v.status == INCONCLUSIVE and "public resource" in v.headline
+
+
+# --- v0.12.1: a busy site is not an expired session ----------------------
+
+@pytest.mark.parametrize("status", [429, 503, 408])
+def test_a_rate_limited_session_check_is_not_an_expired_session(status):
+    v, _ = run([F(status, "")])
+    assert v.status == INCONCLUSIVE and v.reason == access.RATE_LIMITED
+    assert "rate limited or timed out" in v.headline and "record a new one" not in v.headline
+
+
+def test_a_401_on_the_session_check_is_still_an_expired_session():
+    v, _ = run([F(401, "")])
+    assert v.reason == access.SESSION_EXPIRED and "record a new one" in v.headline
+
+
+def test_privileged_checks_tell_busy_from_expired_too():
+    v, _ = run([F(429, "")], prove=privileged.prove, ctype="privileged_function",
+               resource="/api/admin/users", owner="admin")
+    assert v.reason == access.RATE_LIMITED

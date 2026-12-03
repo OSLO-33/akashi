@@ -658,10 +658,12 @@ def test_a_dump_of_every_password_is_confirmed_even_though_its_the_same_for_ever
 
 
 def test_a_short_password_is_never_searched_for():
-    # "pass1" is 5 characters: too likely to match by chance, so the dump reads as public
+    # "pass1" is 5 characters: too likely to match by chance, so its value is never searched for
+    assert access._holds_secret(debug_dump("pass1"), "pass1") is False
+    # ...but the dump still hands out gym-a's password field: since v0.12.1 that alone confirms it
     v, _ = run_vampi("/users/v1/_debug", [F(200, '{"auth_token": "OWN"}'), F(200, debug_dump("pass1")),
                                           F(200, debug_dump("pass1"))], pw_a="pass1")
-    assert v.status == INCONCLUSIVE and "public resource" in v.headline
+    assert v.status == CONFIRMED and v.reason == access.SECRET_EXPOSED and "password field" in v.headline
 
 
 @pytest.mark.parametrize("body, found", [
