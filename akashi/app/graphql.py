@@ -23,6 +23,11 @@ Every answer is sorted into one of five kinds (classify):
   refused  401 / 403 / 404, or a 200 whose data is null or whose top-level
            fields are all null, with errors: nothing of the object came back
   partial  some fields came back AND errors: a half answer, checked by hand
+  empty    (v0.13.2) a 200 whose top-level fields are all null with NO
+           errors: how many APIs answer a stranger (Whatnot's banner query
+           with no login). Nothing came back, so for the no-login and actor
+           tries it counts as a refusal: no data, no leak. For the owner's
+           baseline and the session check it is no answer at all
   busy     an error code or message about rate limits, or 408 / 429 / 503
   other    anything else: not JSON, a 5xx, a validation error
 
@@ -137,7 +142,7 @@ def classify(status, body: str) -> tuple[str, list]:
         return "other", codes
     filled = [v for v in payload.values() if v is not None]
     if not filled:
-        return ("refused" if has_errors else "other"), codes
+        return ("refused" if has_errors else "empty"), codes
     return ("partial" if has_errors else "ok"), codes
 
 

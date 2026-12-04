@@ -103,7 +103,8 @@ def _plan_lines(case) -> list:
                      f"of one fixed GraphQL query (queries only, sha256 {case.graphql.sha[:12]}), the viewer "
                      f"check{listed}, no redirects followed, 1 request/second.")
         return lines
-    session = ("no POST at all (recorded sessions)" if case.login.session == "recorded"
+    session = ("POST only for the session check, a viewer query" if case.graphql_check is not None
+               else "no POST at all (recorded sessions)" if case.login.session == "recorded"
                else "POST only to the login path")
     lines.append(f"  {steps + n} requests at most, GET only to the resource"
                  f"{' and the listed paths' if n else ''} and {session}, "

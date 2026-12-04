@@ -573,7 +573,10 @@ class _Reader:
     a refusal (a 200 with errors and no object included), "partial" or
     "busy", and None for anything else; fp() hashes "data" alone."""
 
-    _GQL_STATUS = {"ok": 200, "refused": 403, "partial": "partial", "busy": "busy", "other": None}
+    # v0.13.2: "empty" (all null, no errors) is a refusal for the no-login and
+    # actor tries: nothing came back. The owner's baseline needs 200 (ok), so
+    # an empty owner answer still means "no baseline".
+    _GQL_STATUS = {"ok": 200, "refused": 403, "empty": 403, "partial": "partial", "busy": "busy", "other": None}
 
     def __init__(self, case):
         self.case = case

@@ -86,6 +86,11 @@ each recorded session is checked with (alive = an ok answer, not just 200):
 Queries only: the text is parsed (app/graphql.py) and a document holding
 any mutation or subscription is refused here, before anything is sent.
 
+A plain GET case on a host whose sessions only answer GraphQL (v0.13.2,
+Whatnot: its check path /services/graphql/ 404s a GET) can hold
+`[graphql.check]` alone, with no query of its own: the resource is still
+one GET, and each session is checked with the viewer query by POST.
+
 A GraphQL read's `listed_in` (v0.13.1) is up to 3 list queries the app shows
 any signed-in account, each its own table, held to the same queries-only
 rule. Like listed_in paths, they're sent only when the actor got the owner's
@@ -356,8 +361,15 @@ def _graphql(data, ctype, login, resource, listed_in):
         raise CaseError("'graphql' only applies to access_between_accounts")
     if login.session != "recorded":
         raise CaseError("a GraphQL read needs login.session = \"recorded\"")
-    if listed_in:
+    if listed_in and set(raw) != {"check"}:
         raise CaseError("a GraphQL read lists its lists as [[graphql.listed_in]] queries, not paths")
+    if not isinstance(raw, dict):
+        raise CaseError("'graphql' must be a table")
+    if set(raw) == {"check"}:      # v0.13.2: a GET case checked with a GraphQL viewer query
+        check = _gql_request(raw["check"], "graphql.check", CHECK_KEYS)
+        if check.variables:
+            raise CaseError("'graphql.check' takes no variables: it's a viewer query any account can ask")
+        return None, check, ()
     if login.check != resource:
         raise CaseError("for a GraphQL read, login.check must be the GraphQL endpoint (the resource), "
                         f"got {login.check!r}")

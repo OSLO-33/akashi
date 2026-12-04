@@ -97,7 +97,7 @@ def test_a_field_called_mutation_is_still_a_read():
     (200, answer({"note": None}, [{"message": "x", "extensions": {"code": "RATE_LIMITED"}}]), "busy"),
     (200, answer(None, [{"message": "Too many requests, slow down"}]), "busy"),
     (429, "", "busy"),
-    (200, answer({"note": None}), "other"),       # null with no error: not a refusal anyone stated
+    (200, answer({"note": None}), "empty"),       # v0.13.2: null with no error: nothing came back
     (200, "<html>hi</html>", "other"),
     (400, answer(None, [{"message": "Cannot query field"}], omit_data=True), "other"),
     (500, "", "other"),
@@ -419,3 +419,62 @@ def test_list_queries_are_only_sent_when_the_actor_got_the_object(tmp_path):
 def test_a_solo_case_cant_have_list_queries(tmp_path):
     with pytest.raises(case_mod.CaseError, match="needs an actor"):
         case_mod.load(write(tmp_path, LISTED_TOML.replace(f'actor    = "{ACTOR}"\n', "")))
+
+
+# --- v0.13.2: empty answers, and GET cases checked with a viewer query ----------
+
+EMPTY = answer({"note": None})
+
+
+def test_an_empty_answer_to_the_actor_is_ruled_out(tmp_path):
+    v, _ = run(tmp_path, [F(200, ME), F(200, NOTE), F(200, UNAUTH), F(200, ME), F(200, EMPTY)])
+    assert v.status == RULED_OUT and "200 (empty)" in v.headline
+
+
+def test_an_empty_answer_with_no_login_needs_a_login(tmp_path):
+    v, _ = run(tmp_path, [F(200, ME), F(200, NOTE), F(200, EMPTY)], solo=True)
+    assert v.status == RULED_OUT and v.reason == access.NEEDS_LOGIN
+
+
+def test_an_empty_owner_answer_is_still_no_baseline(tmp_path):
+    v, calls = run(tmp_path, [F(200, ME), F(200, EMPTY)])
+    assert v.status == INCONCLUSIVE and "did not get the resource" in v.headline and len(calls) == 2
+
+
+def test_an_empty_viewer_answer_is_a_dead_session(tmp_path):
+    v, _ = run(tmp_path, [F(200, answer({"me": None}))])
+    assert v.status == INCONCLUSIVE and v.reason == access.SESSION_EXPIRED
+
+
+CHECK_ONLY = (
+    'type     = "access_between_accounts"\n'
+    'base     = "https://app.41xlab.test"\n'
+    'resource = "/api/orders/7"\n'
+    f'owner    = "{OWNER}"\n'
+    'login    = { session = "recorded", check = "/graphql" }\n\n'
+    '[graphql.check]\n'
+    'operation = "Me"\n'
+    f'query     = "{ME_Q}"\n')
+
+
+def test_a_get_case_can_be_checked_with_a_viewer_query(tmp_path):
+    c = case_mod.load(write(tmp_path, CHECK_ONLY))
+    assert c.method == "GET" and c.graphql is None and c.graphql_check.operation == "Me"
+    reqs = commands.plan_requests(c)
+    assert [m for m, _, _ in reqs] == ["POST", "GET", "GET"]
+    assert reqs[0][1] == "https://app.41xlab.test/graphql"
+    assert "POST only for the session check" in "\n".join(commands._plan_lines(c))
+    it = {"id": "A1", "targets": {"case": c, "passwords": {OWNER: {"Authorization": "Bearer BOB"}}}}
+    calls, queue = [], [F(200, ME), F(200, '{"id": 7}'), F(401, "")]
+
+    def send(method, url, headers, body):
+        calls.append((method, url.split(".test")[1]))
+        return queue.pop(0)
+    v = access.prove(it, scope=Scope(), send=send, sleep=lambda s: None)
+    assert calls == [("POST", "/graphql"), ("GET", "/api/orders/7"), ("GET", "/api/orders/7")]
+    assert v.status == RULED_OUT and v.reason == access.NEEDS_LOGIN
+
+
+def test_a_check_only_graphql_table_still_refuses_a_mutation(tmp_path):
+    with pytest.raises(case_mod.CaseError, match="holds a mutation"):
+        case_mod.load(write(tmp_path, CHECK_ONLY.replace(ME_Q, "mutation Me { logout }")))
