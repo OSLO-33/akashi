@@ -32,7 +32,8 @@ def proof_for(case):
 
 def _key(case) -> str:
     """A stable id for this case, so recheck finds the same check across runs."""
-    return f"{case.type}:{case.host}:{case.resource}:{case.actor}>{case.owner}"
+    what = f"{case.resource}#{case.graphql.operation}:{case.graphql.sha[:12]}" if case.graphql else case.resource
+    return f"{case.type}:{case.host}:{what}:{case.actor or 'no-login'}>{case.owner}"
 
 
 def plan_requests(case) -> list:
@@ -52,16 +53,28 @@ def plan_requests(case) -> list:
                                        "with no login (is it simply public?)",
                                        f"{case.actor} tries to read it")
 
+    m = case.method
+    if case.graphql is not None:      # v0.13.0: one fixed query, by POST
+        op = case.graphql.operation
+        baseline, anon_q, actor_act = (f"{baseline}: query {op}", f"{anon_q}: query {op}", f"{actor_act}: query {op}")
+
     def session(name):
+        if recorded and case.graphql_check is not None:
+            return ("POST", login, f"{name}'s recorded session still works? (viewer query "
+                                   f"{case.graphql_check.operation}; no login is sent)")
         if recorded:     # v0.12.0: no login sent, the recorded session is checked instead
             return ("GET", login, f"{name}'s recorded session still works? (no login is sent)")
         return ("POST", login, f"log in as {name} ({how})")
-    return [
+    steps = [
         session(priv),
-        ("GET", r, baseline),
-        ("GET", r, anon_q),
+        (m, r, baseline),
+        (m, r, anon_q),
+    ]
+    if case.solo:        # v0.13.0: owner vs no login only
+        return steps
+    return steps + [
         session(case.actor),
-        ("GET", r, actor_act),
+        (m, r, actor_act),
     ]
 
 
@@ -70,6 +83,9 @@ def _plan_lines(case) -> list:
     if case.type == "privileged_function":
         lines = [f"privilege check: can {case.actor} reach the admin-only {case.resource} "
                  f"at {case.host} (that {case.owner} can)?"]
+    elif case.solo:
+        lines = [f"solo access check: can anyone with no login read {case.owner}'s {case.resource} at "
+                 f"{case.host}? (missing authentication only: no second account, so not other accounts)"]
     else:
         lines = [f"access check: can {case.actor} read {case.owner}'s {case.resource} at {case.host}?"]
     lines += [f"  {method:<4} {url}      {purpose}" for method, url, purpose in plan_requests(case)]
@@ -77,9 +93,15 @@ def _plan_lines(case) -> list:
     if n:
         lines += [f"  GET  {case.base}{p}      only if {case.actor} can read it: does the app itself list it "
                   f"for {case.actor}? (shared by design)" for p in case.listed_in]
+    steps = len(plan_requests(case))
+    if case.graphql is not None:
+        lines.append(f"  {steps} requests at most, all POSTs of one fixed GraphQL query (queries only, "
+                     f"query sha256 {case.graphql.sha[:12]}) or the viewer check, to {case.resource} only, "
+                     "no redirects followed, 1 request/second.")
+        return lines
     session = ("no POST at all (recorded sessions)" if case.login.session == "recorded"
                else "POST only to the login path")
-    lines.append(f"  {5 + n if n else 5} requests at most, GET only to the resource"
+    lines.append(f"  {steps + n} requests at most, GET only to the resource"
                  f"{' and the listed paths' if n else ''} and {session}, "
                  "no redirects followed, 1 request/second.")
     return lines

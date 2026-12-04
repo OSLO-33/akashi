@@ -20,6 +20,8 @@ dependencies = [
     # registrable-domain extraction (Public Suffix List) for the registry check;
     # pinned to its bundled snapshot at runtime so it never fetches
     "tldextract>=5",
+    # GraphQL reads (v0.13.0): parse a query to prove it holds no mutation
+    "graphql-core>=3.2,<3.3",
 ]
 
 [project.urls]

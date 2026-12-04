@@ -6,3 +6,5 @@
 # content.recheck_file, which the exposed-files proof calls.
 monomi @ git+https://github.com/OSLO-33/monomi@v1.34.0
 tldextract>=5
+# GraphQL reads (v0.13.0): parse a query to prove it holds no mutation
+graphql-core>=3.2,<3.3

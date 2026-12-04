@@ -66,6 +66,30 @@ How the login keeps you signed in is set by `login.session` (v0.5.0):
 
                login = { session = "recorded", check = "/api/me" }
 
+A GraphQL read (v0.13.0, access_between_accounts with a recorded session
+only): `resource` is the GraphQL endpoint, and a `[graphql]` table holds the
+one fixed query sent there by POST, plus `[graphql.check]`, the viewer query
+each recorded session is checked with (alive = an ok answer, not just 200):
+
+    resource = "/graphql"
+    login    = { session = "recorded", check = "/graphql" }
+
+    [graphql]
+    operation = "GetNote"
+    query     = '''query GetNote($id: ID!) { note(id: $id) { id text } }'''
+    variables = '{"id": "2"}'          # JSON, optional
+
+    [graphql.check]
+    operation = "Me"
+    query     = '''query Me { me { id } }'''
+
+Queries only: the text is parsed (app/graphql.py) and a document holding
+any mutation or subscription is refused here, before anything is sent.
+
+A solo case (v0.13.0, access_between_accounts only) leaves out `actor`: it
+asks only whether the owner's object is served with no login at all
+(missing authentication), for when a second test account isn't ready yet.
+
 `base` fixes the host; `resource` is one path under it. It must be https://,
 with one exception (v0.7.6): a practice lab on this machine, such as crAPI or
 Juice Shop running in Docker, may be http:// when its name ends in
@@ -118,9 +142,20 @@ class Case:
     host: str                 # the host alone, for the scope check
     resource: str             # one path under base, e.g. /api/notes/2
     owner: str                # account that owns the resource
-    actor: str                # account that should not reach it
+    actor: str | None         # account that should not reach it; None = a solo case (v0.13.0)
     login: Login
     listed_in: tuple = ()     # lists the app shows any account (v0.9.0)
+    graphql: object = None    # app.graphql.Request: the one query sent to the resource (v0.13.0)
+    graphql_check: object = None   # app.graphql.Request: the session check's viewer query
+
+    @property
+    def solo(self) -> bool:
+        return self.actor is None
+
+    @property
+    def method(self) -> str:
+        """How the resource is fetched: GET, or POST for a GraphQL read."""
+        return "POST" if self.graphql is not None else "GET"
 
     @property
     def resource_url(self) -> str:
@@ -135,7 +170,7 @@ class Case:
     @property
     def accounts(self) -> list:
         """Every account name the check needs a login for."""
-        return [self.owner, self.actor]
+        return [self.owner] if self.actor is None else [self.owner, self.actor]
 
 
 def _str(data: dict, key: str) -> str:
@@ -220,7 +255,11 @@ def load(path: str) -> Case:
     base, host = _check_base(_str(data, "base"))
     resource = _check_path(_str(data, "resource"), "resource")
     baseline_key = _BASELINE_KEY[ctype]   # "owner" or "privileged"
-    owner, actor = _str(data, baseline_key), _str(data, "actor")
+    owner = _str(data, baseline_key)
+    if "actor" not in data and ctype == "access_between_accounts":
+        actor = None        # a solo case (v0.13.0): owner vs no login only
+    else:
+        actor = _str(data, "actor")
     if owner == actor:
         raise CaseError(f"'{baseline_key}' and 'actor' must be two different accounts")
 
@@ -259,4 +298,58 @@ def _finish(data, ctype, base, host, resource, owner, actor, login) -> Case:
     if len(listed_raw) > MAX_LISTED:
         raise CaseError(f"'listed_in' holds at most {MAX_LISTED} paths")
     listed_in = tuple(_check_path(p.strip(), "listed_in") for p in listed_raw)
-    return Case(ctype, base, host, resource, owner, actor, login, listed_in)
+    if listed_in and actor is None:
+        raise CaseError("'listed_in' needs an actor: a solo case has no one to list it for")
+    gql, gql_check = _graphql(data, ctype, login, resource, listed_in)
+    return Case(ctype, base, host, resource, owner, actor, login, listed_in, gql, gql_check)
+
+
+GRAPHQL_KEYS = {"operation", "query", "variables", "check"}
+CHECK_KEYS = {"operation", "query", "variables"}   # variables only to refuse them clearly
+
+
+def _gql_request(raw, where: str, keys: set):
+    from akashi.app import graphql as gql_mod
+    import json
+    if not isinstance(raw, dict):
+        raise CaseError(f"'{where}' must be a table with operation and query")
+    extra = sorted(set(raw) - keys)
+    if extra:
+        raise CaseError(f"'{where}' doesn't take {', '.join(extra)}")
+    operation, query = _str(raw, "operation"), raw.get("query")
+    try:
+        gql_mod.check_read(query, operation)
+    except gql_mod.GraphQLRefused as e:
+        raise CaseError(f"'{where}': {e}")
+    variables = {}
+    if "variables" in raw:
+        try:
+            variables = json.loads(raw["variables"]) if isinstance(raw["variables"], str) else None
+        except ValueError as e:
+            raise CaseError(f"'{where}.variables' isn't JSON ({e})")
+        if not isinstance(variables, dict):
+            raise CaseError(f"'{where}.variables' must be a JSON object, e.g. '{{\"id\": \"2\"}}'")
+    return gql_mod.Request(operation, query, variables)
+
+
+def _graphql(data, ctype, login, resource, listed_in):
+    """(request, check request) for a GraphQL read, or (None, None)."""
+    raw = data.get("graphql")
+    if raw is None:
+        return None, None
+    if ctype != "access_between_accounts":
+        raise CaseError("'graphql' only applies to access_between_accounts")
+    if login.session != "recorded":
+        raise CaseError("a GraphQL read needs login.session = \"recorded\"")
+    if listed_in:
+        raise CaseError("'listed_in' doesn't apply to a GraphQL read yet")
+    if login.check != resource:
+        raise CaseError("for a GraphQL read, login.check must be the GraphQL endpoint (the resource), "
+                        f"got {login.check!r}")
+    request = _gql_request(raw, "graphql", GRAPHQL_KEYS)
+    if "check" not in raw:
+        raise CaseError("a GraphQL read needs [graphql.check]: the viewer query each session is checked with")
+    check = _gql_request(raw["check"], "graphql.check", CHECK_KEYS)
+    if check.variables:
+        raise CaseError("'graphql.check' takes no variables: it's a viewer query any account can ask")
+    return request, check

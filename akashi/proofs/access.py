@@ -61,6 +61,21 @@ answered 200 there has expired: the check stops as INCONCLUSIVE (reason
 refusing the actor. A recorded case can't find a leaked password (it holds
 none), so that check is skipped.
 
+GraphQL reads (v0.13.0): when the case holds a [graphql] query, every GET
+of the resource above is instead one POST of that exact query to the
+endpoint (queries only, checked when the case loads), and each answer is
+read by app/graphql.classify, not by status alone: a 200 whose errors left
+the object null is a refusal, a half-filled answer is "partial" (never
+confirmed or ruled out), a rate limit is "busy". Answers are compared by
+their "data" alone. The recorded session check is the case's viewer query,
+alive only when it comes back ok.
+
+Solo cases (v0.13.0): no actor. Steps 1-3 only. The no-login answer can
+confirm missing authentication by the rules above (it names the owner's
+email, or holds a password field); a refusal is RULED_OUT with reason
+"needs_login", which says the object needs a login, not that it is safe
+from other accounts.
+
 Fail-closed on scope, like around_cdn: the host is re-checked right before any
 request, GET is only ever sent to the one resource and POST only to the login
 path, no redirects are followed, the research header rides every request, and
@@ -90,6 +105,8 @@ SECRET_EXPOSED = "secret_exposed"   # reason code: an answer holds the owner's p
 OWN_DATA = "own_data"        # reason code: a /me-style endpoint gives each account itself (v0.11.0)
 SESSION_EXPIRED = "session_expired"   # reason code: a recorded session no longer works (v0.12.0)
 RATE_LIMITED = "rate_limited"         # reason code: the session check was rate limited, not refused (v0.12.1)
+PARTIAL = "partial"                   # reason code: a GraphQL answer with some fields and errors (v0.13.0)
+NEEDS_LOGIN = "needs_login"           # reason code: a solo case's no-login request was refused (v0.13.0)
 BUSY_STATUS = {408, 429, 503}         # a timeout, a rate limit or an overloaded server: says nothing about a session
 # A field holding a password (v0.12.1): matched by its exact name, in one flat JSON object
 PASSWORD_FIELD = re.compile(r'"(password|passwd|pwd|pass|password_hash|passwordhash|hashed_password)"'
@@ -330,6 +347,17 @@ class Session:
         self._pace()
         if self.log:
             self.log(self.case.host, self.case.login_url, self.rule)
+        if self.case.graphql_check is not None:      # v0.13.0: the viewer query, by POST
+            from akashi.app import graphql as gql
+            got = self.send("POST", self.case.login_url, {**self.base_headers, **session,
+                                                          "Content-Type": "application/json"},
+                            self.case.graphql_check.body())
+            kind, _ = gql.classify(got.status, got.body)
+            if kind == "ok":
+                return dict(session), 200
+            if kind == "busy":
+                return None, got.status if got.status in BUSY_STATUS else 429
+            return None, (gql.describe(got.status, got.body) if got.status else got.error)
         got = self.send("GET", self.case.login_url, {**self.base_headers, **session}, None)
         if got.status != 200:
             return None, got.status or got.error
@@ -348,6 +376,9 @@ class Session:
         headers = dict(self.base_headers)
         if auth:
             headers.update(auth)
+        if path is None and self.case.graphql is not None:    # v0.13.0: the one query, by POST
+            headers["Content-Type"] = "application/json"
+            return self.send("POST", url, headers, self.case.graphql.body())
         return self.send("GET", url, headers, None)
 
 
@@ -382,70 +413,89 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
                    log=log, send=send, sleep=sleep)
     login, get = http.login, http.get
 
+    rd = _Reader(case)
+    m, check_m = case.method, ("POST" if case.graphql_check is not None else "GET")
+
     # 1-2. Baseline: the owner can read their own resource.
     owner_auth, owner_login_status = login(case.owner)
     if owner_auth is None and case.login.session == "recorded":
         return _inconclusive(item, session_gone(case, case.owner, owner_login_status),
-                             ev + [f"{case.owner} GET {case.login.check}: {owner_login_status}"], now,
+                             ev + [f"{case.owner} {check_m} {case.login.check}: {owner_login_status}"], now,
                              reason=session_reason(owner_login_status))
     if owner_auth is None:
         return _inconclusive(item, f"could not log in as the owner {case.owner} "
                              f"(status {owner_login_status}), so there is nothing to prove",
                              ev + [f"login {case.owner}: {owner_login_status}"], now)
     owner_resp = get(owner_auth)
-    ev.append(f"owner {case.owner} GET {case.resource}: {owner_resp.status or owner_resp.error}")
-    if owner_resp.status != 200:
+    ev.append(f"owner {case.owner} {m} {rd.what}: {rd.desc(owner_resp)}")
+    if rd.status(owner_resp) != 200:
         return _inconclusive(item, f"the owner {case.owner} did not get the resource "
-                             f"(status {owner_resp.status or owner_resp.error}); "
+                             f"(status {rd.desc(owner_resp)}); "
                              "without a baseline there is nothing to prove", ev, now)
-    owner_fp = _fingerprint(owner_resp.body)
+    owner_fp = rd.fp(owner_resp.body)
 
     # 3. Is it simply public? If so, it's not an access-control flaw, unless
     # the answer holds the owner's own email: then anyone can read their data.
     anon = get(None)
-    ev.append(f"no login GET {case.resource}: {anon.status or anon.error}")
-    if anon.status == 200 and _holds_secret(anon.body, password_of(passwords, case.owner)):
+    ev.append(f"no login {m} {rd.what}: {rd.desc(anon)}")
+    if rd.has_data(anon) and _holds_secret(anon.body, password_of(passwords, case.owner)):
         return _password_leak(item, case, "anyone, with no login,", ev, now)
-    field = _password_field(anon.body, case.owner) if anon.status == 200 else None
+    field = _password_field(anon.body, case.owner) if rd.has_data(anon) else None
     if field:
         return _field_leak(item, case, "anyone, with no login,", field, ev, now)
-    if anon.status == 200 and _is_email(case.owner) and _names(anon.body, case.owner):
+    if rd.has_data(anon) and _is_email(case.owner) and _names(anon.body, case.owner):
         ev.append(f"the answer with no login names {case.owner}, the owner's own login; "
                   "no copy of the data is kept")
         return Verdict(item["id"], "access_between_accounts", CONFIRMED,
-                       f"anyone, with no login, can read {case.owner}'s data at {case.resource} — "
+                       f"anyone, with no login, can read {case.owner}'s data at {rd.what} — "
                        "missing authentication", ev, now,
-                       fix=[f"require a login on {case.resource}, server-side",
+                       fix=[f"require a login on {rd.what}, server-side",
                             "then check that the logged-in user owns (or is allowed) the requested object",
                             "check every endpoint that returns a user's data for the same missing login check"],
                        owner="app / backend developer", reason=NO_LOGIN)
-    if anon.status == 200 and _fingerprint(anon.body) == owner_fp:
+    if rd.status(anon) == 200 and rd.fp(anon.body) == owner_fp:
         return _inconclusive(item, f"the resource is served to anyone with no login, so this is "
                              "a public resource, not broken access control", ev, now)
+
+    # Solo (v0.13.0): no actor, so the no-login answer is the whole check.
+    if case.solo:
+        if rd.status(anon) in REFUSING_STATUS:
+            return Verdict(item["id"], "access_between_accounts", RULED_OUT,
+                           f"{rd.what} needs a login (no login: {rd.desc(anon)}); a solo check says "
+                           "nothing about other accounts", ev, now, reason=NEEDS_LOGIN)
+        if rd.status(anon) == "busy":
+            return _inconclusive(item, f"the no-login request was rate limited ({rd.desc(anon)}): "
+                                 "try again later", ev, now, reason=RATE_LIMITED)
+        if rd.status(anon) == "partial":
+            return _inconclusive(item, f"with no login, {rd.what} gave part of an answer "
+                                 f"({rd.desc(anon)}): check by hand", ev, now, reason=PARTIAL)
+        return _inconclusive(item, f"with no login, {rd.what} got an unexpected result "
+                             f"({rd.desc(anon)}); can't say either way", ev, now)
 
     # 4-5. The actor: can they read the owner's resource?
     actor_auth, actor_login_status = login(case.actor)
     if actor_auth is None and case.login.session == "recorded":
         return _inconclusive(item, session_gone(case, case.actor, actor_login_status),
-                             ev + [f"{case.actor} GET {case.login.check}: {actor_login_status}"], now,
+                             ev + [f"{case.actor} {check_m} {case.login.check}: {actor_login_status}"], now,
                              reason=session_reason(actor_login_status))
     if actor_auth is None:
         return _inconclusive(item, f"could not log in as {case.actor} "
                              f"(status {actor_login_status})",
                              ev + [f"login {case.actor}: {actor_login_status}"], now)
     actor_resp = get(actor_auth)
-    ev.append(f"actor {case.actor} GET {case.resource}: {actor_resp.status or actor_resp.error}")
-    if actor_resp.status == 200 and _holds_secret(actor_resp.body, password_of(passwords, case.owner)):
+    actor_st = rd.status(actor_resp)
+    ev.append(f"actor {case.actor} {m} {rd.what}: {rd.desc(actor_resp)}")
+    if rd.has_data(actor_resp) and _holds_secret(actor_resp.body, password_of(passwords, case.owner)):
         return _password_leak(item, case, case.actor, ev, now)   # never shared by design
-    field = _password_field(actor_resp.body, case.owner) if actor_resp.status == 200 else None
+    field = _password_field(actor_resp.body, case.owner) if rd.has_data(actor_resp) else None
     if field:
         return _field_leak(item, case, case.actor, field, ev, now)   # never shared by design either
 
-    if actor_resp.status == 200 and _fingerprint(actor_resp.body) == owner_fp:
+    if actor_st == 200 and rd.fp(actor_resp.body) == owner_fp:
         ev.append("the actor received the same resource the owner did "
                   "(identical response fingerprint); no copy of the data is kept")
         # 6. Shared by design? The app itself lists the object for the actor (v0.9.0).
-        oid = _object_id(case.resource)
+        oid = rd.object_id()
         for path in case.listed_in if oid else ():
             listed = get(actor_auth, path)
             ev.append(f"actor {case.actor} GET {path}: {listed.status or listed.error}")
@@ -456,33 +506,98 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
                                f"lists it for {case.actor} at {path}: shared by design, not a leak",
                                ev, now, reason=SHARED)
         return Verdict(item["id"], "access_between_accounts", CONFIRMED,
-                       f"{case.actor} can read {case.owner}'s resource {case.resource} — "
+                       f"{case.actor} can read {case.owner}'s resource {rd.what} — "
                        "broken access control", ev, now,
-                       fix=[f"on {case.resource}, check that the logged-in user owns (or is allowed) "
+                       fix=[f"on {rd.what}, check that the logged-in user owns (or is allowed) "
                             "the requested object before returning it, server-side",
                             "apply the same owner check to every endpoint that returns a user's object, "
                             "not just this one",
                             "return 404 (not 403) for someone else's object, so the endpoint doesn't "
                             "reveal that it exists"],
                        owner="app / backend developer")
-    if actor_resp.status in REFUSING_STATUS:
+    if actor_st in REFUSING_STATUS:
         return Verdict(item["id"], "access_between_accounts", RULED_OUT,
-                       f"{case.actor} is refused {case.resource} (status {actor_resp.status}); "
+                       f"{case.actor} is refused {rd.what} (status {rd.desc(actor_resp)}); "
                        "access control is enforced", ev, now)
-    if (actor_resp.status and 400 <= actor_resp.status < 500 and actor_resp.status not in NOT_A_REFUSAL
+    if actor_st == "partial":
+        return _inconclusive(item, f"{case.actor} got part of {case.owner}'s {rd.what} "
+                             f"({rd.desc(actor_resp)}): some fields came back, some were refused; "
+                             "check by hand", ev, now, reason=PARTIAL)
+    if actor_st == "busy":
+        return _inconclusive(item, f"{case.actor}'s request was rate limited ({rd.desc(actor_resp)}): "
+                             "try again later", ev, now, reason=RATE_LIMITED)
+    if (case.graphql is None and actor_resp.status and 400 <= actor_resp.status < 500
+            and actor_resp.status not in NOT_A_REFUSAL
             and _fingerprint(actor_resp.body) != owner_fp and not _names(actor_resp.body, case.owner)):
         ev.append(f"the actor's answer differs from the owner's and doesn't name {case.owner}")
         return Verdict(item["id"], "access_between_accounts", RULED_OUT,
                        f"{case.actor} is refused {case.resource} (status {actor_resp.status}, an error "
                        "without the owner's data); access control is enforced", ev, now)
-    if (actor_resp.status == 200 and _object_id(case.resource) is None
-            and _fingerprint(actor_resp.body) != owner_fp
+    if (actor_st == 200 and rd.object_id() is None
+            and rd.fp(actor_resp.body) != owner_fp
             and _names(actor_resp.body, case.actor) and not _names(actor_resp.body, case.owner)):
-        ev.append(f"no object id in {case.resource}, and the actor's answer names {case.actor}, "
+        ev.append(f"no object id in {rd.what}, and the actor's answer names {case.actor}, "
                   f"not {case.owner}")
         return Verdict(item["id"], "access_between_accounts", RULED_OUT,
-                       f"{case.actor} gets its own data at {case.resource}, not {case.owner}'s: "
+                       f"{case.actor} gets its own data at {rd.what}, not {case.owner}'s: "
                        "the endpoint serves each account itself", ev, now, reason=OWN_DATA)
     return _inconclusive(item, f"{case.actor} got an unexpected result "
-                         f"(status {actor_resp.status or actor_resp.error}); can't say either way",
+                         f"(status {rd.desc(actor_resp)}); can't say either way",
                          ev, now)
+
+
+class _Reader:
+    """How one answer is read (v0.13.0). For a plain resource: by its status
+    and a hash of its body, exactly as before. For a GraphQL read: by
+    app/graphql.classify, so status() is 200 only for an ok answer, 403 for
+    a refusal (a 200 with errors and no object included), "partial" or
+    "busy", and None for anything else; fp() hashes "data" alone."""
+
+    _GQL_STATUS = {"ok": 200, "refused": 403, "partial": "partial", "busy": "busy", "other": None}
+
+    def __init__(self, case):
+        self.case = case
+        self.gql = case.graphql is not None
+        self.what = (f"{case.resource} ({case.graphql.operation})" if self.gql else case.resource)
+
+    def status(self, got: Fetched):
+        if not self.gql:
+            return got.status
+        from akashi.app import graphql as gql
+        if not got.status:
+            return None
+        return self._GQL_STATUS[gql.classify(got.status, got.body)[0]]
+
+    def has_data(self, got: Fetched) -> bool:
+        """Did the answer carry anything to search (for an email, a password)?"""
+        return self.status(got) in (200, "partial")
+
+    def desc(self, got: Fetched) -> str:
+        if not got.status:
+            return got.error
+        if not self.gql:
+            return str(got.status)
+        from akashi.app import graphql as gql
+        return gql.describe(got.status, got.body)
+
+    def fp(self, body: str) -> str:
+        if not self.gql:
+            return _fingerprint(body)
+        from akashi.app import graphql as gql
+        return gql.fingerprint(body)
+
+    def object_id(self) -> str | None:
+        """The id the request names: in the path, or for a GraphQL read the
+        last id-shaped value among its variables (nested ones too)."""
+        if not self.gql:
+            return _object_id(self.case.resource)
+        found, stack = [], [self.case.graphql.variables]
+        while stack:
+            v = stack.pop()
+            if isinstance(v, dict):
+                stack.extend(v.values())
+            elif isinstance(v, list):
+                stack.extend(v)
+            elif isinstance(v, (str, int)) and not isinstance(v, bool) and _looks_like_id(str(v)):
+                found.append(str(v))
+        return found[-1] if found else None
