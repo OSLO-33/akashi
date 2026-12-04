@@ -363,10 +363,19 @@ class Session:
             return None, got.status or got.error
         return dict(session), 200
 
-    def get(self, auth: dict | None, path: str | None = None):
+    def get(self, auth: dict | None, path: str | None = None, listed=None):
         """GET the one resource, optionally signed in (auth from login()).
         `path` is one of the case's listed_in paths instead (v0.9.0): the
-        only other paths a proof may read, and only by GET."""
+        only other paths a proof may read, and only by GET. `listed` is one
+        of a GraphQL read's list queries (v0.13.1), POSTed to the endpoint."""
+        if listed is not None:
+            if listed not in self.case.graphql_listed:
+                raise ValueError("that query isn't one of the case's graphql.listed_in queries")
+            self._pace()
+            if self.log:
+                self.log(self.case.host, self.case.resource_url, self.rule)
+            headers = {**self.base_headers, **(auth or {}), "Content-Type": "application/json"}
+            return self.send("POST", self.case.resource_url, headers, listed.body())
         if path is not None and path not in self.case.listed_in:
             raise ValueError(f"{path} isn't the resource or one of the case's listed_in paths")
         url = self.case.base + path if path is not None else self.case.resource_url
@@ -496,6 +505,17 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
                   "(identical response fingerprint); no copy of the data is kept")
         # 6. Shared by design? The app itself lists the object for the actor (v0.9.0).
         oid = rd.object_id()
+        for listed in case.graphql_listed if oid else ():      # v0.13.1: a GraphQL list query
+            got = get(actor_auth, listed=listed)
+            ev.append(f"actor {case.actor} POST {case.resource} ({listed.operation}): {rd.desc(got)}")
+            from akashi.app import graphql as gql
+            if gql.classify(got.status, got.body)[0] == "ok" and _lists_object(got.body, oid, case.owner):
+                ev.append(f"{listed.operation} lists the object (its own id {oid}) for {case.actor}: "
+                          "the app shares it")
+                return Verdict(item["id"], "access_between_accounts", RULED_OUT,
+                               f"{case.actor} can read {case.owner}'s {rd.what}, but the app itself lists "
+                               f"it for {case.actor} in {listed.operation}: shared by design, not a leak",
+                               ev, now, reason=SHARED)
         for path in case.listed_in if oid else ():
             listed = get(actor_auth, path)
             ev.append(f"actor {case.actor} GET {path}: {listed.status or listed.error}")

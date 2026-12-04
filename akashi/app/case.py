@@ -86,6 +86,17 @@ each recorded session is checked with (alive = an ok answer, not just 200):
 Queries only: the text is parsed (app/graphql.py) and a document holding
 any mutation or subscription is refused here, before anything is sent.
 
+A GraphQL read's `listed_in` (v0.13.1) is up to 3 list queries the app shows
+any signed-in account, each its own table, held to the same queries-only
+rule. Like listed_in paths, they're sent only when the actor got the owner's
+object, as the actor: if one lists the object under its own id, it's shared
+by design, not a leak:
+
+    [[graphql.listed_in]]
+    operation = "SharedNotes"
+    query     = '''query SharedNotes { sharedNotes { id owner text } }'''
+
+
 A solo case (v0.13.0, access_between_accounts only) leaves out `actor`: it
 asks only whether the owner's object is served with no login at all
 (missing authentication), for when a second test account isn't ready yet.
@@ -147,6 +158,7 @@ class Case:
     listed_in: tuple = ()     # lists the app shows any account (v0.9.0)
     graphql: object = None    # app.graphql.Request: the one query sent to the resource (v0.13.0)
     graphql_check: object = None   # app.graphql.Request: the session check's viewer query
+    graphql_listed: tuple = ()     # app.graphql.Request list queries: shared by design? (v0.13.1)
 
     @property
     def solo(self) -> bool:
@@ -300,11 +312,13 @@ def _finish(data, ctype, base, host, resource, owner, actor, login) -> Case:
     listed_in = tuple(_check_path(p.strip(), "listed_in") for p in listed_raw)
     if listed_in and actor is None:
         raise CaseError("'listed_in' needs an actor: a solo case has no one to list it for")
-    gql, gql_check = _graphql(data, ctype, login, resource, listed_in)
-    return Case(ctype, base, host, resource, owner, actor, login, listed_in, gql, gql_check)
+    gql, gql_check, gql_listed = _graphql(data, ctype, login, resource, listed_in)
+    if gql_listed and actor is None:
+        raise CaseError("'graphql.listed_in' needs an actor: a solo case has no one to list it for")
+    return Case(ctype, base, host, resource, owner, actor, login, listed_in, gql, gql_check, gql_listed)
 
 
-GRAPHQL_KEYS = {"operation", "query", "variables", "check"}
+GRAPHQL_KEYS = {"operation", "query", "variables", "check", "listed_in"}
 CHECK_KEYS = {"operation", "query", "variables"}   # variables only to refuse them clearly
 
 
@@ -333,16 +347,17 @@ def _gql_request(raw, where: str, keys: set):
 
 
 def _graphql(data, ctype, login, resource, listed_in):
-    """(request, check request) for a GraphQL read, or (None, None)."""
+    """(request, check request, list requests) for a GraphQL read, or
+    (None, None, ())."""
     raw = data.get("graphql")
     if raw is None:
-        return None, None
+        return None, None, ()
     if ctype != "access_between_accounts":
         raise CaseError("'graphql' only applies to access_between_accounts")
     if login.session != "recorded":
         raise CaseError("a GraphQL read needs login.session = \"recorded\"")
     if listed_in:
-        raise CaseError("'listed_in' doesn't apply to a GraphQL read yet")
+        raise CaseError("a GraphQL read lists its lists as [[graphql.listed_in]] queries, not paths")
     if login.check != resource:
         raise CaseError("for a GraphQL read, login.check must be the GraphQL endpoint (the resource), "
                         f"got {login.check!r}")
@@ -352,4 +367,10 @@ def _graphql(data, ctype, login, resource, listed_in):
     check = _gql_request(raw["check"], "graphql.check", CHECK_KEYS)
     if check.variables:
         raise CaseError("'graphql.check' takes no variables: it's a viewer query any account can ask")
-    return request, check
+    lists_raw = raw.get("listed_in", [])
+    if not isinstance(lists_raw, list):
+        raise CaseError("'graphql.listed_in' must be [[graphql.listed_in]] tables of operation and query")
+    if len(lists_raw) > MAX_LISTED:
+        raise CaseError(f"'graphql.listed_in' holds at most {MAX_LISTED} queries")
+    lists = tuple(_gql_request(x, "graphql.listed_in", CHECK_KEYS) for x in lists_raw)
+    return request, check, lists

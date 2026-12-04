@@ -89,15 +89,19 @@ def _plan_lines(case) -> list:
     else:
         lines = [f"access check: can {case.actor} read {case.owner}'s {case.resource} at {case.host}?"]
     lines += [f"  {method:<4} {url}      {purpose}" for method, url, purpose in plan_requests(case)]
+    for q in case.graphql_listed:      # v0.13.1
+        lines.append(f"  POST {case.resource_url}      query {q.operation}, only if {case.actor} can read it: "
+                     f"does the app itself list it for {case.actor}? (shared by design)")
     n = len(getattr(case, "listed_in", ()))
     if n:
         lines += [f"  GET  {case.base}{p}      only if {case.actor} can read it: does the app itself list it "
                   f"for {case.actor}? (shared by design)" for p in case.listed_in]
     steps = len(plan_requests(case))
     if case.graphql is not None:
-        lines.append(f"  {steps} requests at most, all POSTs of one fixed GraphQL query (queries only, "
-                     f"query sha256 {case.graphql.sha[:12]}) or the viewer check, to {case.resource} only, "
-                     "no redirects followed, 1 request/second.")
+        listed = " or a listed query" if case.graphql_listed else ""
+        lines.append(f"  {steps + len(case.graphql_listed)} requests at most, all POSTs to {case.resource} only "
+                     f"of one fixed GraphQL query (queries only, sha256 {case.graphql.sha[:12]}), the viewer "
+                     f"check{listed}, no redirects followed, 1 request/second.")
         return lines
     session = ("no POST at all (recorded sessions)" if case.login.session == "recorded"
                else "POST only to the login path")

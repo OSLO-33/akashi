@@ -322,3 +322,100 @@ def test_solo_on_a_plain_path(tmp_path):
         return [F(200, "{}"), F(200, '{"id": 2}'), F(401, "")][len(calls) - 1]
     v = access.prove(it, scope=Scope(), send=send, sleep=lambda s: None)
     assert v.status == RULED_OUT and v.reason == access.NEEDS_LOGIN and calls == ["GET"] * 3
+
+
+# --- v0.13.1: listed_in for GraphQL reads -----------------------------------
+
+SHARED_Q = "query GetShared($id: ID!) { sharedNote(id: $id) { id owner text } }"
+LIST_Q = "query SharedNotes { sharedNotes { id owner text } }"
+LISTED_TOML = CASE_TOML.replace(NOTE_Q, SHARED_Q).replace('"GetNote"', '"GetShared"') + f"""
+[[graphql.listed_in]]
+operation = "SharedNotes"
+query     = '''{LIST_Q}'''
+"""
+SHARED = answer({"sharedNote": {"id": "2", "owner": "bob", "text": "for everyone"}})
+
+
+def run_listed(tmp_path, responses, text=LISTED_TOML):
+    c = case_mod.load(write(tmp_path, text))
+    it = {"id": "A1", "targets": {"case": c, "passwords": {OWNER: {"Authorization": "Bearer BOB"},
+                                                           ACTOR: {"Cookie": "sid=ALICE"}}}}
+    calls, queue = [], list(responses)
+
+    def send(method, url, headers, body):
+        calls.append({"method": method, "body": json.loads(body)})
+        return queue.pop(0)
+    return access.prove(it, scope=Scope(), send=send, sleep=lambda s: None), calls, c
+
+
+def test_a_graphql_case_loads_its_list_queries(tmp_path):
+    c = case_mod.load(write(tmp_path, LISTED_TOML))
+    assert [q.operation for q in c.graphql_listed] == ["SharedNotes"]
+    lines = "\n".join(commands._plan_lines(c))
+    assert "query SharedNotes, only if" in lines and "6 requests at most" in lines
+
+
+@pytest.mark.parametrize("old, new, msg", [
+    (LIST_Q, "mutation SharedNotes { wipe }", "holds a mutation"),
+    ('operation = "SharedNotes"', 'operation = "SharedNotes"\nmethod = "x"', "doesn't take method"),
+])
+def test_bad_list_queries_are_refused(tmp_path, old, new, msg):
+    with pytest.raises(case_mod.CaseError, match=msg):
+        case_mod.load(write(tmp_path, LISTED_TOML.replace(old, new, 1)))
+
+
+def test_at_most_three_list_queries(tmp_path):
+    more = LISTED_TOML + "".join(f"""
+[[graphql.listed_in]]
+operation = "L{i}"
+query = "query L{i} {{ a }}"
+""" for i in range(3))
+    with pytest.raises(case_mod.CaseError, match="at most 3"):
+        case_mod.load(write(tmp_path, more))
+
+
+def test_a_path_listed_in_on_a_graphql_read_is_refused(tmp_path):
+    text = LISTED_TOML.replace("[graphql]", 'listed_in = ["/api/notes"]\n\n[graphql]', 1)
+    with pytest.raises(case_mod.CaseError, match=r"\[\[graphql.listed_in\]\] queries, not paths"):
+        case_mod.load(write(tmp_path, text))
+
+
+def test_shared_by_design_is_ruled_out_through_the_list_query(tmp_path):
+    feed = answer({"sharedNotes": [{"id": "1", "owner": ACTOR}, {"id": "2", "owner": OWNER, "text": "x"}]})
+    v, calls, _ = run_listed(tmp_path, [F(200, ME), F(200, SHARED), F(200, UNAUTH), F(200, ME), F(200, SHARED),
+                                        F(200, feed)])
+    assert v.status == RULED_OUT and v.reason == access.SHARED and "SharedNotes" in v.headline
+    assert calls[-1]["method"] == "POST" and calls[-1]["body"]["query"] == LIST_Q     # A's exact list text
+    assert calls[-1]["body"]["operationName"] == "SharedNotes"
+
+
+def test_a_list_that_doesnt_hold_the_object_leaves_it_confirmed(tmp_path):
+    feed = answer({"sharedNotes": [{"id": "9", "owner": "alice"}]})
+    v, calls, _ = run_listed(tmp_path, [F(200, ME), F(200, SHARED), F(200, UNAUTH), F(200, ME), F(200, SHARED),
+                                        F(200, feed)])
+    assert v.status == CONFIRMED and len(calls) == 6
+
+
+def test_a_numeric_id_in_a_list_needs_the_owner_named_beside_it(tmp_path):
+    # "2" appears everywhere; only an object whose own id is 2 AND names the owner counts
+    feed = answer({"sharedNotes": [{"id": "2", "owner": "someone-else"}]})
+    v, _, _ = run_listed(tmp_path, [F(200, ME), F(200, SHARED), F(200, UNAUTH), F(200, ME), F(200, SHARED),
+                                    F(200, feed)])
+    assert v.status == CONFIRMED
+
+
+def test_a_refused_list_query_proves_nothing_shared(tmp_path):
+    no = answer(None, [{"message": "x", "extensions": {"code": "FORBIDDEN"}}])
+    v, _, _ = run_listed(tmp_path, [F(200, ME), F(200, SHARED), F(200, UNAUTH), F(200, ME), F(200, SHARED),
+                                    F(200, no)])
+    assert v.status == CONFIRMED
+
+
+def test_list_queries_are_only_sent_when_the_actor_got_the_object(tmp_path):
+    v, calls, _ = run_listed(tmp_path, [F(200, ME), F(200, SHARED), F(200, UNAUTH), F(200, ME), F(200, FORBIDDEN)])
+    assert v.status == RULED_OUT and len(calls) == 5
+
+
+def test_a_solo_case_cant_have_list_queries(tmp_path):
+    with pytest.raises(case_mod.CaseError, match="needs an actor"):
+        case_mod.load(write(tmp_path, LISTED_TOML.replace(f'actor    = "{ACTOR}"\n', "")))
