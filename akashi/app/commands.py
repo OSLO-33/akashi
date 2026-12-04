@@ -96,6 +96,10 @@ def _plan_lines(case) -> list:
     if n:
         lines += [f"  GET  {case.base}{p}      only if {case.actor} can read it: does the app itself list it "
                   f"for {case.actor}? (shared by design)" for p in case.listed_in]
+    if getattr(case, "owner_tie", False):      # v0.13.3: no extra request, a stricter verdict
+        lines.append(f"  confirmed only if {case.owner}'s own answer names {case.owner}"
+                     + (f" or one of their {len(case.owner_marks)} own ids/names" if case.owner_marks else "")
+                     + "; otherwise inconclusive (maybe shared with every account)")
     steps = len(plan_requests(case))
     if case.graphql is not None:
         listed = " or a listed query" if case.graphql_listed else ""

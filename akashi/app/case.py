@@ -43,6 +43,18 @@ object's own "id" or "uuid", not a reference to it in some other field),
 it is shared by design and ruled out, not called a bug. GETs only, the
 same scope check and audit log as the resource.
 
+`owner_tie` (v0.13.3, access_between_accounts only, optional): when true,
+"confirmed" also needs the owner's own answer to be tied to the owner: it
+names the owner's login, or holds one of `owner_marks` (up to 20 of the
+owner's own ids or names, such as a user id or a username). A numeric mark
+counts only under an owner-like field name (UserId, owner_id, author...).
+Without a tie, the actor reading the object is inconclusive (reason
+not_shown_owned): the object may be shared with every account, like a
+public catalog page, so it's checked by hand rather than called a bug.
+
+    owner_tie   = true
+    owner_marks = ["22", "gym-a"]
+
 `login.token_field` may be a dotted path (v0.8.0): "authentication.token"
 reads the token one level down, as Juice Shop answers {"authentication":
 {"token": ...}}.
@@ -164,6 +176,8 @@ class Case:
     graphql: object = None    # app.graphql.Request: the one query sent to the resource (v0.13.0)
     graphql_check: object = None   # app.graphql.Request: the session check's viewer query
     graphql_listed: tuple = ()     # app.graphql.Request list queries: shared by design? (v0.13.1)
+    owner_tie: bool = False        # confirmed only when the owner's answer is tied to the owner (v0.13.3)
+    owner_marks: tuple = ()        # the owner's own ids/names that tie an answer to them (v0.13.3)
 
     @property
     def solo(self) -> bool:
@@ -320,7 +334,33 @@ def _finish(data, ctype, base, host, resource, owner, actor, login) -> Case:
     gql, gql_check, gql_listed = _graphql(data, ctype, login, resource, listed_in)
     if gql_listed and actor is None:
         raise CaseError("'graphql.listed_in' needs an actor: a solo case has no one to list it for")
-    return Case(ctype, base, host, resource, owner, actor, login, listed_in, gql, gql_check, gql_listed)
+    tie, marks = _owner_tie(data, ctype, actor)
+    return Case(ctype, base, host, resource, owner, actor, login, listed_in, gql, gql_check, gql_listed,
+                tie, marks)
+
+
+MAX_MARKS = 20
+
+
+def _owner_tie(data: dict, ctype: str, actor) -> tuple:
+    """owner_tie / owner_marks (v0.13.3): (bool, tuple of strings)."""
+    tie = data.get("owner_tie", False)
+    marks_raw = data.get("owner_marks", [])
+    if not isinstance(tie, bool):
+        raise CaseError("'owner_tie' must be true or false")
+    if not isinstance(marks_raw, list) or not all(isinstance(m, (str, int)) and not isinstance(m, bool)
+                                                  for m in marks_raw):
+        raise CaseError("'owner_marks' must be a list of ids or names, e.g. owner_marks = [\"22\", \"gym-a\"]")
+    if (tie or marks_raw) and ctype != "access_between_accounts":
+        raise CaseError("'owner_tie' and 'owner_marks' only apply to access_between_accounts")
+    if marks_raw and not tie:
+        raise CaseError("'owner_marks' needs owner_tie = true")
+    if tie and actor is None:
+        raise CaseError("'owner_tie' needs an actor: a solo case has no one reading the owner's object")
+    if len(marks_raw) > MAX_MARKS:
+        raise CaseError(f"'owner_marks' holds at most {MAX_MARKS} values")
+    marks = tuple(dict.fromkeys(str(m).strip() for m in marks_raw if str(m).strip()))
+    return tie, marks
 
 
 GRAPHQL_KEYS = {"operation", "query", "variables", "check", "listed_in"}

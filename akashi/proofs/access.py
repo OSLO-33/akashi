@@ -107,6 +107,10 @@ SESSION_EXPIRED = "session_expired"   # reason code: a recorded session no longe
 RATE_LIMITED = "rate_limited"         # reason code: the session check was rate limited, not refused (v0.12.1)
 PARTIAL = "partial"                   # reason code: a GraphQL answer with some fields and errors (v0.13.0)
 NEEDS_LOGIN = "needs_login"           # reason code: a solo case's no-login request was refused (v0.13.0)
+NOT_OWNED = "not_shown_owned"         # reason code: nothing in the owner's answer ties it to the owner (v0.13.3)
+# A field name that points at an account (v0.13.3): a numeric owner mark counts only under one of these.
+OWNER_KEY = re.compile(r"user|owner|author|creator|created_?by|customer|account|member|researcher|profile",
+                       re.I)
 BUSY_STATUS = {408, 429, 503}         # a timeout, a rate limit or an overloaded server: says nothing about a session
 # A field holding a password (v0.12.1): matched by its exact name, in one flat JSON object
 PASSWORD_FIELD = re.compile(r'"(password|passwd|pwd|pass|password_hash|passwordhash|hashed_password)"'
@@ -150,6 +154,36 @@ def _lists_object(body: str, oid: str, owner: str) -> bool:
                 if not oid.isdigit() or _names(json.dumps(v), owner):
                     return True
             stack.extend(v.values())
+        elif isinstance(v, list):
+            stack.extend(v)
+    return False
+
+
+def _tied(body: str, login: str, marks: tuple) -> bool:
+    """Is this answer tied to the owner (v0.13.3)? It names the owner's login,
+    or holds one of their marks as a whole JSON value: any field for a mark
+    with letters in it, an owner-like field (UserId, owner_id) for a plain
+    number, since a number repeats everywhere."""
+    import json
+    if _names(body, login):
+        return True
+    if not marks:
+        return False
+    try:
+        data = json.loads(body)
+    except (ValueError, TypeError):
+        return any(not m.isdigit() and _names(body, m) for m in marks)
+    want = set(marks)
+    stack = [data]
+    while stack:
+        v = stack.pop()
+        if isinstance(v, dict):
+            for k, x in v.items():
+                if isinstance(x, (dict, list)):
+                    stack.append(x)
+                elif isinstance(x, (str, int)) and not isinstance(x, bool) and str(x) in want:
+                    if not str(x).isdigit() or OWNER_KEY.search(str(k)):
+                        return True
         elif isinstance(v, list):
             stack.extend(v)
     return False
@@ -525,6 +559,14 @@ def prove(item: dict, *, scope, research=None, log=None, send=None, sleep=None) 
                                f"{case.actor} can read {case.owner}'s {case.resource}, but the app itself "
                                f"lists it for {case.actor} at {path}: shared by design, not a leak",
                                ev, now, reason=SHARED)
+        if case.owner_tie and not _tied(owner_resp.body, case.owner, case.owner_marks):
+            ev.append(f"nothing in {case.owner}'s own answer names {case.owner} or one of their "
+                      f"{len(case.owner_marks)} marks")
+            return _inconclusive(item, f"{case.actor} can read {rd.what}, but nothing in "
+                                 f"{case.owner}'s answer ties it to {case.owner}: it may be shared with "
+                                 "every account (like a public catalog page). Check by hand whether "
+                                 f"{case.actor} can find it in the app on their own", ev, now,
+                                 reason=NOT_OWNED)
         return Verdict(item["id"], "access_between_accounts", CONFIRMED,
                        f"{case.actor} can read {case.owner}'s resource {rd.what} — "
                        "broken access control", ev, now,

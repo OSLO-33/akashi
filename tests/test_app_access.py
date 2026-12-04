@@ -704,3 +704,65 @@ def test_own_data_is_never_assumed_on_a_path_with_an_object_id():
     v, _ = run_vampi("/api/notes/2", [F(200, '{"auth_token": "OWN"}'), F(200, ME_A), F(401, "{}"),
                                       F(200, '{"auth_token": "ACT"}'), F(200, ME_B)])
     assert v.status == INCONCLUSIVE
+
+
+# --- v0.13.3: owner_tie, from Intigriti's shared program pages ----------------------
+# Every researcher reads a program page; B reading A's copy is no bug. With
+# owner_tie, "confirmed" needs the owner's own answer to name the owner.
+
+def tie_item(resource, marks=(), tie=True, listed_in=()):
+    c = case_mod.Case("access_between_accounts", "https://app.41xlab.test", "app.41xlab.test",
+                      resource, "bob@41xlab.test", "alice@41xlab.test", case_mod.Login("/api/login"),
+                      tuple(listed_in), owner_tie=tie, owner_marks=tuple(marks))
+    return {"id": "T1", "targets": {"case": c, "passwords": {"bob@41xlab.test": "bpw",
+                                                            "alice@41xlab.test": "apw"}}}
+
+
+PROGRAM = json.dumps({"id": "a591e88c-0210-41d5-aedd-c3caaf8dbc1d", "handle": "cls", "name": "a program"})
+
+
+def test_a_page_with_nothing_of_the_owner_in_it_is_not_confirmed():
+    v, calls = run_listed(tie_item("/api/programs/tlou/cls"), reads(PROGRAM))
+    assert v.status == INCONCLUSIVE and v.reason == access.NOT_OWNED
+    assert "ties it to bob@41xlab.test" in v.headline and "public catalog" in v.headline
+    assert len(calls) == 5                      # no extra request: the owner's answer was already read
+
+
+def test_without_owner_tie_the_same_read_still_confirms():
+    v, _ = run_listed(tie_item("/api/programs/tlou/cls", tie=False), reads(PROGRAM))
+    assert v.status == CONFIRMED
+
+
+def test_the_owners_login_in_the_answer_ties_it():
+    v, _ = run_listed(tie_item(f"/api/posts/{POST_ID}"), reads(POST))
+    assert v.status == CONFIRMED
+
+
+@pytest.mark.parametrize("body, marks, status", [
+    ('{"data": {"id": 6, "UserId": 22}}', ["22"], CONFIRMED),            # Juice's basket: owner-like field
+    ('{"data": {"id": 22, "productId": 22}}', ["22"], INCONCLUSIVE),     # a bare number elsewhere never ties
+    ('{"note": {"id": "1", "owner": "bob"}}', ["bob"], CONFIRMED),       # a username mark, any field
+    ('{"carId": "fb1601dd-efa2-4e56-bcdb-dfc793a08785"}', ["fb1601dd-efa2-4e56-bcdb-dfc793a08785"], CONFIRMED),
+    ('{"name": "bobby"}', ["bob"], INCONCLUSIVE),                        # whole values only
+])
+def test_owner_marks(body, marks, status):
+    v, _ = run_listed(tie_item("/api/things/x1y2z3a4", marks=marks), reads(body))
+    assert v.status == status
+
+
+def test_owner_tie_loads_and_is_checked(tmp_path):
+    c = case_mod.load(write(tmp_path, CASE_TOML + 'owner_tie = true\nowner_marks = ["22", 7]\n'))
+    assert c.owner_tie and c.owner_marks == ("22", "7")
+    with pytest.raises(case_mod.CaseError, match="needs owner_tie = true"):
+        case_mod.load(write(tmp_path, CASE_TOML + 'owner_marks = ["22"]\n'))
+    with pytest.raises(case_mod.CaseError, match="true or false"):
+        case_mod.load(write(tmp_path, CASE_TOML + 'owner_tie = "yes"\n'))
+    with pytest.raises(case_mod.CaseError, match="at most 20"):
+        case_mod.load(write(tmp_path, CASE_TOML + "owner_tie = true\nowner_marks = ["
+                            + ", ".join(f'"m{i}"' for i in range(21)) + "]\n"))
+
+
+def test_the_plan_says_when_confirmed_needs_the_owner_tie(tmp_path):
+    from akashi.app import commands
+    c = case_mod.load(write(tmp_path, CASE_TOML + 'owner_tie = true\nowner_marks = ["22"]\n'))
+    assert any("confirmed only if" in ln and "1 own ids/names" in ln for ln in commands._plan_lines(c))
